@@ -32,7 +32,8 @@
 | `central.py` | Central REST client (OAuth, retries, paging) and the alert/event poller |
 | `normalize.py` | Turns webhook and API payloads into one alert/event format |
 | `notify.py` | Telegram / WhatsApp senders, auto-notify rules, consolidated outbox |
-| `licensing.py` | Device subscription (license) state from the device inventory |
+| `licensing.py` | Device subscription (license) state from the device inventory and GreenLake end dates |
+| `greenlake.py` | GreenLake platform API client (read-only: subscriptions) |
 | `incidents.py` | Groups alerts into incidents, schedules AI analysis, incident messages |
 | `agent.py` | Claude agent loop with read-only tools for incidents and findings |
 | `detectors.py` | Rule-based detectors D1–D9 (pure functions) |
@@ -54,7 +55,7 @@
 | `findings`, `baselines`, `device_state` | Proactive findings, per-hour-of-week baselines, last device state |
 | `plans` | Fix plans with steps, diff, decision and result |
 | `recipients`, `notify_log`, `outbox` | Notification recipients, delivery log, queued notifications |
-| `device_license` | Subscription tier / key / expiry per device |
+| `device_license`, `subscriptions` | Subscription key and tier per device; GreenLake subscriptions with end date and status |
 | `webhook_log` | Last webhook requests |
 | `settings`, `config_audit` | Dashboard settings (encrypted secrets) and their audit trail |
 

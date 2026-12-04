@@ -104,6 +104,10 @@ FIELDS: tuple[Field, ...] = (
           placeholder="https://in1.api.central.arubanetworks.com"),
     Field("CENTRAL_CLIENT_ID", "Client ID", "central", help="GreenLake → Manage Workspace → Personal API clients."),
     Field("CENTRAL_CLIENT_SECRET", "Client secret", "central", "secret"),
+    Field("GREENLAKE_CLIENT_ID", "GreenLake client ID (subscriptions, optional)", "central",
+          help="Personal API client for the HPE GreenLake platform service (not the Central one) with read access to "
+               "Subscriptions. Used to see whether an offline device's subscription expired."),
+    Field("GREENLAKE_CLIENT_SECRET", "GreenLake client secret", "central", "secret"),
     Field("POLL_ENABLED", "Poll alerts and events", "central", "bool",
           help="Read-only polling: alerts every 2 min, events every 5 min."),
     Field("GREENLAKE_WEBHOOK_SECRET", "Shared secret", "webhook", "secret",

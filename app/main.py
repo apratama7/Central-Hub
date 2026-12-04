@@ -27,7 +27,7 @@ from . import central, chat, config, db, incidents, logging_setup, normalize, no
 
 logging_setup.setup()
 log = logging.getLogger("central-hub")
-VERSION_STR = "1.2.4"
+VERSION_STR = "1.3.0"
 
 PAGE_SIZE = 50
 SEVERITIES = ["Critical", "Major", "Minor", "Warning", "Info"]
@@ -877,6 +877,20 @@ async def settings_test(request: Request, csrf: str = Form(""), target: str = Fo
                 msg = f"Failed: {str(e)[:200]}"
             finally:
                 await c.close()
+    elif target == "greenlake":
+        from . import greenlake, licensing
+
+        if not greenlake.configured():
+            msg = "Fill in the GreenLake client ID and secret first"
+        else:
+            try:
+                n = await licensing.refresh_subscriptions()
+                soon = await run_in_threadpool(licensing.expiring)
+                ok, msg = True, (f"Connected. {n} subscription(s) read"
+                                 + (f", {len(soon)} ending within {config.LICENSE_EXPIRY_WARN_DAYS} days" if soon else "")
+                                 + ".")
+            except Exception as e:  # noqa: BLE001
+                msg = f"Failed: {str(e)[:200]}"
     elif target == "anthropic":
         import anthropic
 
@@ -898,7 +912,8 @@ async def settings_test(request: Request, csrf: str = Form(""), target: str = Fo
             finally:
                 await client.close()
     request.session["test_result"] = {"target": target, "ok": ok, "msg": msg}
-    return RedirectResponse(f"/settings#{'agent' if target == 'anthropic' else target}", status_code=303)
+    anchor = {"anthropic": "agent", "greenlake": "central"}.get(target, target)
+    return RedirectResponse(f"/settings#{anchor}", status_code=303)
 
 
 # ---------------------------------------------------------------------------

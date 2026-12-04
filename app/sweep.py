@@ -379,6 +379,10 @@ def build_digest(now: datetime) -> str:
         n_lic = sum(1 for d in offline if licensing.short_tag(licensing.info(d["serial"])))
         if n_lic:
             lines.append(f"  of which {n_lic} without a valid license (licensing, not downtime)")
+    soon = licensing.expiring(now)
+    if soon:
+        lines.append(f"Subscriptions ending within {config.LICENSE_EXPIRY_WARN_DAYS} days: {len(soon)} (first in "
+                     f"{soon[0]['days_left']} days)")
     else:
         lines.append("All devices online.")
     if config.PUBLIC_BASE_URL:

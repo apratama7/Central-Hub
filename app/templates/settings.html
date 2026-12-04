@@ -57,7 +57,7 @@
   {% endif %}
 
   {% if key == "agent" %}{{ test_result_box("anthropic") }}{% endif %}
-  {% if key == "central" %}{{ test_result_box("central") }}{% endif %}
+  {% if key == "central" %}{{ test_result_box("central") }}{{ test_result_box("greenlake") }}{% endif %}
 
   <form method="post" action="/settings/save">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -74,6 +74,14 @@
     <input type="hidden" name="target" value="{{ 'anthropic' if key == 'agent' else 'central' }}">
     <button>{{ "Test Anthropic key" if key == "agent" else "Test Central connection" }}</button>
     <span class="muted small">Uses the saved values. {{ "Free: only looks up the model, no tokens used." if key == "agent" else "Read-only: lists sites." }}</span>
+  </form>
+  {% endif %}
+  {% if key == "central" %}
+  <form method="post" action="/settings/test" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="target" value="greenlake">
+    <button>Test GreenLake subscriptions</button>
+    <span class="muted small">Read-only: lists the workspace's subscriptions and their end dates.</span>
   </form>
   {% endif %}
   {% if key == "notify" %}

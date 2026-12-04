@@ -100,7 +100,11 @@ Recipients and auto-notify rules are managed on the Notifications page (stored i
 | `PROACTIVE_COOLDOWN_MINUTES` | `30` | A symptom returning within this time reopens the same finding without a new message. |
 | `PROACTIVE_RECOVER_SWEEPS` | `2` | Quiet sweeps before a finding counts as recovered. |
 | `DET_OFFLINE_MINUTES` | `2` | D1: device offline longer than this. |
-| `LICENSE_REFRESH_MINUTES` | `30` | How often the device inventory is read for the subscription (license) check of offline devices. |
+| `LICENSE_REFRESH_MINUTES` | `30` | How often the device inventory (and GreenLake subscriptions) are read for the license check of offline devices. |
+| `LICENSE_EXPIRY_WARN_DAYS` | `30` | Subscriptions ending within this many days are listed in STATUS and the daily summary. |
+| `GREENLAKE_CLIENT_ID` / `GREENLAKE_CLIENT_SECRET` | empty | Optional GreenLake platform API client (read Subscriptions) for subscription end dates. Also in Settings. |
+| `GREENLAKE_API_BASE` | `https://global.api.greenlake.hpe.com` | GreenLake platform API. |
+| `GREENLAKE_TOKEN_URL` | `https://sso.common.cloud.hpe.com/as/token.oauth2` | Token endpoint (client credentials). |
 | `DET_AUTH_FAIL_MIN` | `5` | D4: auth failures per SSID in 10 minutes. |
 | `DET_DHCP_TIMEOUT_MIN` | `3` | D5: clients with DHCP timeouts in 15 minutes. |
 | `DET_ONBOARD_FAIL_PCT` / `DET_ONBOARD_MIN_ATTEMPTS` | `20` / `10` | D6: onboarding failure rate and minimum attempts in 15 minutes. |

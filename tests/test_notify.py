@@ -155,6 +155,78 @@ def test_down_alert_gets_license_line():
     assert row["line"] == "AP-NOLIC (HQ) - no license" and "licensing" in row["full_text"]
 
 
+def test_greenlake_subscription_dates():
+    import asyncio
+
+    from app import greenlake
+
+    stamp = db.now_iso()
+    db.executemany("INSERT OR REPLACE INTO device_license(serial, name, mac, tier, has_key, expires_at, updated_at, "
+                   "sub_key) VALUES (?,?,?,?,?,?,?,?)", [
+                       ("GL-OLD", "AP-OLD", None, "ADVANCED_AP", 1, None, stamp, "KEY-OLD"),
+                       ("GL-SOON", "AP-SOON", None, "ADVANCED_AP", 1, None, stamp, "KEY-SOON"),
+                       ("GL-OK", "AP-OK", None, "ADVANCED_AP", 1, None, stamp, "KEY-OK"),
+                       ("GL-ENDED", "AP-ENDED", None, "ADVANCED_AP", 1, None, stamp, "KEY-ENDED"),
+                       ("GL-NOSUB", "AP-NOSUB", None, "ADVANCED_AP", 1, None, stamp, "KEY-UNKNOWN")])
+    now = datetime.now(timezone.utc)
+
+    def iso(days: int) -> str:
+        return (now + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+    pages = [[{"key": "KEY-OLD", "tier": "ADVANCED_AP", "subscriptionStatus": "STARTED", "endTime": iso(-3)},
+              {"key": "KEY-SOON", "tier": "ADVANCED_AP", "subscriptionStatus": "STARTED", "endTime": iso(10),
+               "quantity": "20", "availableQuantity": "5"}],
+             [{"key": "KEY-OK", "tier": "ADVANCED_AP", "subscriptionStatus": "STARTED", "endTime": iso(400)},
+              {"key": "KEY-ENDED", "tier": "ADVANCED_AP", "subscriptionStatus": "ENDED", "endTime": iso(50)}]]
+    calls = []
+
+    class FakeGL:
+        async def subscriptions(self):
+            calls.append(1)
+            return [x for p in pages for x in p]
+
+        async def close(self):
+            pass
+
+    real = greenlake.GreenLakeClient
+    greenlake.GreenLakeClient = FakeGL  # type: ignore[assignment]
+    try:
+        assert asyncio.run(licensing.refresh_subscriptions()) == 4
+    finally:
+        greenlake.GreenLakeClient = real
+    st = licensing.all_states()
+    assert st["GL-OLD"]["state"] == "expired"                     # key still assigned, but the end date passed
+    assert st["GL-ENDED"]["state"] == "expired" and st["GL-ENDED"]["status"] == "ENDED"
+    assert st["GL-SOON"]["state"] == "licensed" and st["GL-SOON"]["expiring"] and st["GL-SOON"]["days_left"] in (9, 10)
+    assert st["GL-OK"]["state"] == "licensed" and not st["GL-OK"]["expiring"]
+    assert st["GL-NOSUB"]["state"] == "licensed" and not st["GL-NOSUB"]["checked"]
+    assert "ended on" in licensing.offline_verdict(st["GL-OLD"])
+    assert "renew it" in licensing.offline_verdict(st["GL-SOON"])
+    assert "real downtime" in licensing.offline_verdict(st["GL-OK"]) and "until" in licensing.offline_verdict(st["GL-OK"])
+    assert "Expiry not checked" in licensing.offline_verdict(st["GL-NOSUB"])
+    assert [s["key"] for s in licensing.expiring()] == ["KEY-SOON"]
+    assert licensing.short_tag(st["GL-OLD"]) == "license expired"
+
+
+def test_greenlake_paging():
+    import asyncio
+
+    from app import greenlake
+
+    gl = greenlake.GreenLakeClient()
+    seen = []
+
+    async def fake_get(path, params=None):
+        seen.append(params["offset"])
+        n = 200 if params["offset"] < 400 else 13
+        return {"items": [{"key": f"K{params['offset'] + i}"} for i in range(n)], "total": 413}
+
+    gl.get = fake_get  # type: ignore[assignment]
+    items = asyncio.run(gl.subscriptions())
+    asyncio.run(gl.close())
+    assert len(items) == 413 and seen == [0, 200, 400]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

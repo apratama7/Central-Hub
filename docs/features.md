@@ -63,12 +63,25 @@ The sweep reads Central's device inventory (`network-monitoring/v1/device-invent
 `LICENSE_REFRESH_MINUTES`). For every offline device (D1 finding, "down/disconnected/offline" alerts, daily summary)
 the message says which case it is:
 
-| Inventory shows | Message |
+| Data shows | Message |
 |---|---|
-| a subscription tier or key | "License is fine (ADVANCED_AP), so this is real downtime." |
-| no tier and no key | title gets "(no license)": "Cause is most likely licensing … assign one in GreenLake" |
-| an expiry date in the past | title gets "(license expired)" |
+| no tier and no key in the inventory | title gets "(no license)": "Cause is most likely licensing … assign one in GreenLake" |
+| the device's subscription ended (GreenLake end date passed, or status ENDED/CANCELLED/SUSPENDED) | title gets "(license expired)": "the subscription ended on 12 Nov 2026 … renew or reassign it" |
+| subscription active (GreenLake) | "License is fine (ADVANCED_AP, until 01 Mar 2027), so this is real downtime." Plus "ends in N days: renew it" when it ends within `LICENSE_EXPIRY_WARN_DAYS` |
+| key assigned, GreenLake API not set up | "License assigned … most likely real downtime. Expiry not checked" |
 | device not in the inventory / no API access | "License status unknown" |
+
+The device inventory of Central has the subscription key and tier but **no end date**. An expired subscription
+that is still assigned to a device looks fine there. For end dates, set up the optional **GreenLake API client**:
+
+1. GreenLake → Manage workspace → Personal API clients → Create, service **HPE GreenLake platform** (not Central),
+   with a role that can read Subscriptions.
+2. Dashboard → Settings → Aruba Central API → *GreenLake client ID* and *secret* → Save → **Test GreenLake
+   subscriptions**.
+
+The hub then reads `GET /subscriptions/v1/subscriptions` (global.api.greenlake.hpe.com) with every inventory refresh
+and matches each device's subscription key to its end date and status. STATUS and the daily summary also list
+subscriptions that end within `LICENSE_EXPIRY_WARN_DAYS`.
 
 The AI agent sees the same license state in its `get_device` tool.
 

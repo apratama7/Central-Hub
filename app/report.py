@@ -176,6 +176,10 @@ def correlate(off: dict[str, Any], issues: list[dict], by_site: dict[str, list[d
     acts: list[tuple[int, str]] = []
     rows = off["rows"]
 
+    soon = licensing.expiring()
+    if soon:
+        acts.append((2, f"{len(soon)} subscription(s) end within {config.LICENSE_EXPIRY_WARN_DAYS} days (first in "
+                        f"{soon[0]['days_left']} days). Renew them before devices drop offline."))
     lic_rows = [r for r in rows if r["lic_issue"]]
     if lic_rows:
         acts.append((1, f"Licensing: {len(lic_rows)} offline device(s) have no valid subscription "
@@ -298,6 +302,11 @@ def build_status(now: datetime | None = None, site_filter: str | None = None, mi
                        if _parse(r["offline_since"]) else "") for r in aps[:10]]
     else:
         out += ["", "📴 All devices online."]
+
+    soon = licensing.expiring(now)
+    if soon:
+        out.append(f"⏳ Subscriptions ending within {config.LICENSE_EXPIRY_WARN_DAYS} days: {len(soon)} "
+                   f"(first: {soon[0]['tier'] or soon[0]['sub_type'] or 'subscription'} in {soon[0]['days_left']} days)")
 
     # 2. Client issues
     if issues:

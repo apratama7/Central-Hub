@@ -214,6 +214,19 @@ CREATE TABLE IF NOT EXISTS device_license (
 );
 CREATE INDEX IF NOT EXISTS idx_device_license_name ON device_license(name);
 
+-- Subscriptions from the GreenLake platform API (end dates)
+CREATE TABLE IF NOT EXISTS subscriptions (
+    key         TEXT PRIMARY KEY,
+    tier        TEXT,
+    sub_type    TEXT,
+    status      TEXT,
+    start_at    TEXT,
+    end_at      TEXT,
+    quantity    INTEGER,
+    available   INTEGER,
+    updated_at  TEXT
+);
+
 -- Pending notifications, sent as one consolidated message per window
 CREATE TABLE IF NOT EXISTS outbox (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -228,6 +241,11 @@ CREATE TABLE IF NOT EXISTS outbox (
     alert_id    INTEGER
 );
 """
+
+# Columns added after a table was first released: (table, column, ALTER statement)
+MIGRATIONS = [
+    ("device_license", "sub_key", "ALTER TABLE device_license ADD COLUMN sub_key TEXT"),
+]
 
 DEFAULT_SETTINGS = {
     "auto_notify": "0",
@@ -260,6 +278,10 @@ def conn() -> sqlite3.Connection:
         _conn.execute("PRAGMA journal_mode=WAL")
         _conn.execute("PRAGMA foreign_keys=ON")
         _conn.executescript(SCHEMA)
+        for table, column, ddl in MIGRATIONS:
+            cols = {r[1] for r in _conn.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                _conn.execute(ddl)
         for k, v in DEFAULT_SETTINGS.items():
             _conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
         _conn.commit()

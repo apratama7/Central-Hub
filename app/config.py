@@ -136,6 +136,13 @@ PROACTIVE_COOLDOWN_MINUTES = _int("PROACTIVE_COOLDOWN_MINUTES", 30)
 PROACTIVE_RECOVER_SWEEPS = _int("PROACTIVE_RECOVER_SWEEPS", 2)   # quiet sweeps before "recovered"
 DET_OFFLINE_MINUTES = _int("DET_OFFLINE_MINUTES", 2)
 LICENSE_REFRESH_MINUTES = _int("LICENSE_REFRESH_MINUTES", 30)  # device inventory (subscription) reload
+LICENSE_EXPIRY_WARN_DAYS = _int("LICENSE_EXPIRY_WARN_DAYS", 30)  # warn about subscriptions ending within N days
+# HPE GreenLake platform API (optional): subscription end dates. Personal API client for the GreenLake platform
+# service with read access to Subscriptions (a different client than the Central one).
+GREENLAKE_CLIENT_ID = os.environ.get("GREENLAKE_CLIENT_ID", "")
+GREENLAKE_CLIENT_SECRET = os.environ.get("GREENLAKE_CLIENT_SECRET", "")
+GREENLAKE_API_BASE = os.environ.get("GREENLAKE_API_BASE", "https://global.api.greenlake.hpe.com")
+GREENLAKE_TOKEN_URL = os.environ.get("GREENLAKE_TOKEN_URL", "https://sso.common.cloud.hpe.com/as/token.oauth2")
 DET_AUTH_FAIL_MIN = _int("DET_AUTH_FAIL_MIN", 5)                 # per 10 min
 DET_DHCP_TIMEOUT_MIN = _int("DET_DHCP_TIMEOUT_MIN", 3)           # clients per 15 min
 DET_ONBOARD_FAIL_PCT = _int("DET_ONBOARD_FAIL_PCT", 20)

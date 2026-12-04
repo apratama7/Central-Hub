@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 (2026-12-04)
+
+- Optional GreenLake platform API client (Settings > Aruba Central API) reads subscriptions with end date and status.
+  An offline device whose subscription ended is now flagged "(license expired)" even when the key is still
+  assigned; active ones show "until <date>" and a renew hint when they end within `LICENSE_EXPIRY_WARN_DAYS`.
+- STATUS and the daily summary list subscriptions ending soon. "Test GreenLake subscriptions" button in Settings.
+
 ## 1.2.4 (2026-12-04)
 
 - STATUS: "No DHCP traffic detected" gets DHCP advice.
