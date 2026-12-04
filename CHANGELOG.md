@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2 (2026-12-04)
+
+- STATUS "usual level" only counts hours that actually have stored events, so a hub that started polling recently
+  no longer reports inflated "N x the usual level" values.
+- Advice for 802.11r "PMK-R0 key holder (R0KH) unreachable".
+
 ## 1.2.1 (2026-12-04)
 
 - Onboarding events with reason SSID age-out or "roamed to another AP" are normal behaviour, no longer failures

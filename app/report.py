@@ -81,17 +81,17 @@ def history_rates(now: datetime, minutes: int, site_filter: str | None = None) -
     """Usual events per hour for each (kind, reason), from the 24 h before the report window.
     Returns (rates, hours of history available)."""
     end = now - timedelta(minutes=minutes)
-    first = db.one("SELECT MIN(time_at) t FROM events")["t"]
-    first_dt = _parse(first)
-    if not first_dt or first_dt >= end:
-        return {}, 0.0
-    hours = min(24.0, (end - first_dt).total_seconds() / 3600)
     counts: Counter = Counter()
-    for e in sweep.load_events(end, int(hours * 60)):
+    covered: set[str] = set()   # hours that actually have events (polling may have started recently)
+    for e in sweep.load_events(end, 24 * 60):
+        covered.add(e["time"].strftime("%Y%m%d%H"))
         if _match(e.get("site"), site_filter):
             k = _group_key(e)
             if k:
                 counts[k] += 1
+    hours = float(len(covered))
+    if hours < 3:
+        return {}, hours
     return {k: v / hours for k, v in counts.items()}, hours
 
 
@@ -124,8 +124,11 @@ def client_issues(events: list[dict], rates: dict[tuple, float] | None = None, h
 def advice(kind: str, reason: str) -> str:
     """What a failure reason usually means."""
     r = reason.lower()
+    if "r0kh" in r or "pmk-r0" in r or "802.11r" in r:
+        return ("802.11r fast roaming: the key holder is unreachable. Check that the APs of a mobility domain can "
+                "reach each other, or turn 802.11r off on that SSID")
     if "mic" in r:
-        return "MIC failure = wrong passphrase on the clients: was the PSK changed, or is an old one saved?"
+        return "MIC failure = wrong passphrase on the clients. Was the PSK changed, or do clients have an old one saved"
     if "dns" in r:
         return "clients got an IP but DNS does not answer: check the DNS servers and that the role ACL allows DNS"
     if "mac auth" in r:

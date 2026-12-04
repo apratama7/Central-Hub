@@ -69,6 +69,7 @@ def _seed() -> None:
     for j in range(5):
         ev(3 + j, "55", "Client DHCP Timeout", "", f"02:cc:00:00:00:{j:02x}", "SITE-D")
     ev(200, "55", "Client DHCP Timeout", "", "02:dd:00:00:00:01", "SITE-D")   # outside the 60 min window
+    ev(20 * 60, "55", "Client DHCP Timeout", "", "02:dd:00:00:00:02", "SITE-D")  # lone old event: not 20 h of history
 
     # Findings: SITE-D auth + DHCP (D4 reopened), onboarding started together at 3 sites
     def finding(det: str, site: str, obj: str, sev: str, first_min: int, reopened: int = 0, **m) -> None:
