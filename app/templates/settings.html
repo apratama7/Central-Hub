@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Settings · Central Hub{% endblock %}
+{% block content %}
+<p class="muted">Changes apply immediately, no restart needed. Secrets are stored encrypted on the server and never shown in full; leave a secret field empty to keep its current value.</p>
+
+{% macro field_row(item) %}
+  {% set f = item.f %}
+  <div class="setting">
+    <label for="{{ f.name }}">{{ f.label }}</label>
+    <div>
+      {% if f.kind == "secret" %}
+        <input id="{{ f.name }}" name="{{ f.name }}" type="password" autocomplete="new-password" placeholder="{{ 'leave empty to keep current' if item.set else (f.placeholder or 'not set') }}">
+        <div class="sub">
+          {% if item.set %}<span class="ok-text">● set</span> <code>{{ item.hint }}</code> · from {{ item.source }}
+            <label class="check inline"><input type="checkbox" name="clear_{{ f.name }}" value="1"> clear</label>
+          {% else %}<span class="muted">○ not set</span>{% endif %}
+        </div>
+      {% elif f.kind == "select" %}
+        <select id="{{ f.name }}" name="{{ f.name }}">{% for o in f.options %}<option {{ 'selected' if item.value == o }}>{{ o }}</option>{% endfor %}</select>
+      {% elif f.kind == "bool" %}
+        <label class="check inline"><input id="{{ f.name }}" type="checkbox" name="{{ f.name }}" value="1" {{ 'checked' if item.value }}> enabled</label>
+      {% elif f.kind == "int" %}
+        <input id="{{ f.name }}" name="{{ f.name }}" type="number" value="{{ item.value }}" min="{{ f.extra.get('min', 0) }}" max="{{ f.extra.get('max', '') }}">
+      {% else %}
+        <input id="{{ f.name }}" name="{{ f.name }}" value="{{ item.value or '' }}" placeholder="{{ f.placeholder }}">
+      {% endif %}
+      {% if f.help %}<div class="sub">{{ f.help }}</div>{% endif %}
+      {% if f.kind != "secret" %}<div class="sub">from {{ item.source }}</div>{% endif %}
+    </div>
+  </div>
+{% endmacro %}
+
+{% macro test_result_box(target) %}
+  {% if test_result and test_result.target == target %}
+  <div class="flash {{ 'ok' if test_result.ok else 'err' }}">{{ test_result.msg }}</div>
+  {% endif %}
+{% endmacro %}
+
+{% for key, name in section_names.items() %}
+<section class="card" id="{{ key }}">
+  <h2>{{ name }}</h2>
+
+  {% if key == "webhook" %}
+  <div class="setting">
+    <label>Webhook URL for Central</label>
+    <div>
+      {% if webhook_url %}
+        <code class="block" id="wh-url">{{ webhook_url }}</code>
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('wh-url').textContent).then(() => this.textContent = 'Copied')">Copy</button>
+        <div class="sub">Paste this in Central → Webhooks. The Cloudflare quick-tunnel address changes if the tunnel restarts; check here again after a server reboot.</div>
+      {% else %}
+        <code class="block">https://&lt;public address&gt;{{ webhook_path }}</code>
+        <div class="sub err-text">No public tunnel detected on this server. Use the address of your port forward or named tunnel.</div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if key == "agent" %}{{ test_result_box("anthropic") }}{% endif %}
+  {% if key == "central" %}{{ test_result_box("central") }}{% endif %}
+
+  <form method="post" action="/settings/save">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="section" value="{{ key }}">
+    {% for item in sections[key] %}{{ field_row(item) }}{% endfor %}
+    <div class="row">
+      <button class="primary">Save {{ name }}</button>
+    </div>
+  </form>
+
+  {% if key == "agent" or key == "central" %}
+  <form method="post" action="/settings/test" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="target" value="{{ 'anthropic' if key == 'agent' else 'central' }}">
+    <button>{{ "Test Anthropic key" if key == "agent" else "Test Central connection" }}</button>
+    <span class="muted small">Uses the saved values. {{ "Free: only looks up the model, no tokens used." if key == "agent" else "Read-only: lists sites." }}</span>
+  </form>
+  {% endif %}
+  {% if key == "notify" %}
+  <p class="muted small">Recipients, auto-notify rules and the WhatsApp QR login are on the <a href="/notifications">Notifications</a> page.</p>
+  {% endif %}
+
+  {% if key == "general" %}
+  <h3>Change admin password</h3>
+  <form method="post" action="/settings/password">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="setting"><label for="pw-cur">Current password</label><div><input id="pw-cur" name="current" type="password" autocomplete="current-password" required></div></div>
+    <div class="setting"><label for="pw-new">New password</label><div><input id="pw-new" name="new" type="password" autocomplete="new-password" minlength="10" required><div class="sub">At least 10 characters.</div></div></div>
+    <div class="setting"><label for="pw-conf">Repeat new password</label><div><input id="pw-conf" name="confirm" type="password" autocomplete="new-password" minlength="10" required></div></div>
+    <div class="row"><button class="primary">Change password</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endfor %}
+
+<section class="card">
+  <h2>Recent changes</h2>
+  <table class="grid small">
+    <thead><tr><th>Time</th><th>User</th><th>Changed</th></tr></thead>
+    <tbody>
+    {% for r in audit %}
+      <tr><td class="nowrap">{{ r.changed_at|localtime }}</td><td>{{ r.user }}</td><td>{{ r.fields }}</td></tr>
+    {% else %}
+      <tr><td colspan="3" class="empty">No changes yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

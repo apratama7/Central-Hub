@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Central Hub{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% if user %}
+<header class="top">
+  <a class="brand" href="/">Central&nbsp;Hub</a>
+  <nav>
+    <a href="/" class="{{ 'on' if request.url.path == '/' or request.url.path.startswith('/alerts') }}">Alerts</a>
+    <a href="/incidents" class="{{ 'on' if request.url.path.startswith('/incidents') }}">Incidents</a>
+    <a href="/findings" class="{{ 'on' if request.url.path.startswith('/findings') }}">Findings</a>
+    <a href="/plans" class="{{ 'on' if request.url.path.startswith('/plans') }}">Plans</a>
+    <a href="/events" class="{{ 'on' if request.url.path.startswith('/events') }}">Events</a>
+    <a href="/notifications" class="{{ 'on' if request.url.path.startswith('/notifications') }}">Notifications</a>
+    <a href="/webhooks" class="{{ 'on' if request.url.path.startswith('/webhooks') }}">Webhook log</a>
+    <a href="/settings" class="{{ 'on' if request.url.path.startswith('/settings') }}">Settings</a>
+  </nav>
+  <form method="post" action="/logout" class="logout">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="link">Sign out ({{ user }})</button>
+  </form>
+</header>
+{% endif %}
+<main>
+  {% if flash %}<div class="flash {{ flash.kind }}">{{ flash.msg }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

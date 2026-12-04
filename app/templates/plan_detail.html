@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Plan {{ p.id }} · Central Hub{% endblock %}
+{% block content %}
+<p><a href="/plans">← Back to plans</a>{% if fd %} · <a href="/findings/{{ fd.id }}">Finding #{{ fd.id }}</a>{% endif %}</p>
+<div class="two">
+  <section class="card">
+    <h1><code>{{ p.id }}</code> {{ p.title }}</h1>
+    <dl class="kv">
+      <dt>Status</dt><dd><b>{{ p.status }}</b>{% if p.status == "proposed" and p.is_expired %} · <span class="err-text">expired: rebuild before approving</span>{% endif %}
+        {% if p.superseded_by %} · replaced by <a href="/plans/{{ p.superseded_by }}">{{ p.superseded_by }}</a>{% endif %}</dd>
+      <dt>Proposed by</dt><dd>{{ p.source }} · {{ p.created_at|localtime }}</dd>
+      <dt>Valid until</dt><dd>{{ p.expires_at|localtime }}</dd>
+      {% if fd %}<dt>Finding</dt><dd><a href="/findings/{{ fd.id }}">#{{ fd.id }} {{ fd.title }}</a> · {{ fd.site or "-" }} · {{ fd.status }}</dd>{% endif %}
+      {% if p.decided_by %}<dt>Decided</dt><dd>{{ p.decided_by }} · {{ p.decided_at|localtime }}</dd>{% endif %}
+    </dl>
+    {% if p.reason %}<h3>Why</h3><p>{{ p.reason }}</p>{% endif %}
+
+    <h2>Steps</h2>
+    <ol>
+    {% for s in p.steps_view %}
+      <li><b>{{ s.description }}</b><div class="sub"><code>{{ s.request }}</code>{% if s.rollback %} · auto-rollback available{% else %} · <span class="err-text">no auto-rollback</span>{% endif %}</div>
+        {% if s.diff %}<pre>{% for d in s.diff %}{{ d }}
+{% endfor %}</pre>{% elif s.body %}<pre>{{ s.body }}</pre>{% endif %}</li>
+    {% endfor %}
+    </ol>
+    {% if p.notes_list %}<h3>Notes</h3><ul>{% for n in p.notes_list %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Decision</h2>
+    {% if p.status == "proposed" %}
+      {% if p.is_expired %}
+        <p class="muted">This plan is older than {{ ttl }} minutes. Rebuild it to diff against the config as it is now.</p>
+      {% elif not write_on %}
+        <div class="flash err">Applying plans is disabled. Turn on "Allow applying plans to Central" in <a href="/settings#proactive">Settings</a>.</div>
+      {% else %}
+        <form method="post" action="/plans/{{ p.id }}/action">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="approve">
+          <label>Type <code>{{ p.id }}</code> to confirm. This writes to Aruba Central.
+            <input name="confirm_id" autocomplete="off" placeholder="{{ p.id }}" required></label>
+          <button class="primary">Approve and apply</button>
+        </form>
+      {% endif %}
+      <div class="row">
+        <form method="post" action="/plans/{{ p.id }}/action" class="logout">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="rebuild">
+          <button>Rebuild against current config</button>
+        </form>
+        <form method="post" action="/plans/{{ p.id }}/action" class="logout">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="reject">
+          <button class="danger">Reject</button>
+        </form>
+      </div>
+    {% elif p.status == "failed" %}
+      <form method="post" action="/plans/{{ p.id }}/action" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="rebuild">
+        <button>Rebuild against current config</button>
+      </form>
+    {% else %}
+      <p class="muted">No decision needed: this plan is {{ p.status }}.</p>
+    {% endif %}
+
+    {% if p.result_view %}
+    <h3>Result</h3>
+    <table class="grid small">
+      {% for r in p.result_view.results %}
+      <tr><td>{{ r.no }}</td><td>{{ r.step }}</td><td class="{{ 'ok-text' if r.status == 'OK' else 'err-text' }}">{{ r.status }}</td>
+        <td>{% if r.error %}<code>{{ r.error }}</code>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+    {% if p.result_view.rollback %}
+    <h3>Rollback</h3>
+    <ul>{% for r in p.result_view.rollback %}<li>{{ r.step }}: <b>{{ r.rollback }}</b></li>{% endfor %}</ul>
+    {% endif %}
+    {% if p.result_view.backup %}<h3>Config before delete</h3><pre>{{ p.result_view.backup|tojson(indent=2) }}</pre>{% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

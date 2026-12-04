@@ -1,0 +1,48 @@
+# Interim Caddyfile: HTTPS on an internal IP (certificate from Caddy's internal CA; browsers show a
+# "not secure" warning until Caddy's root CA is trusted or you move to a public domain).
+# Replace 192.0.2.10 with the server's IP. Switch to deploy/Caddyfile (domain + Let's Encrypt) once a
+# domain and port forwarding are ready.
+
+https://192.0.2.10 {
+	tls internal
+
+	@public path /webhook/central/* /healthz
+	handle @public {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	@internal remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+	handle @internal {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+
+	request_body {
+		max_size 2MB
+	}
+}
+
+# Origin for a Cloudflare Tunnel: listens on localhost only and serves ONLY the webhook + healthz.
+# The dashboard and API cannot be reached through the tunnel.
+# ":8081" accepts any Host header (the tunnel sends *.trycloudflare.com); it is still bound to localhost.
+http://:8081 {
+	bind 127.0.0.1
+
+	@public path /webhook/central/* /healthz
+	handle @public {
+		reverse_proxy 127.0.0.1:8000 {
+			header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+		}
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+
+	request_body {
+		max_size 2MB
+	}
+}

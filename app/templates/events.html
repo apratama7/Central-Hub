@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Events · Central Hub{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="120">{% endblock %}
+{% block content %}
+{% if not poll_on %}
+<div class="flash err">Central API polling is disabled. Troubleshooting events are only available through the API, so set
+  CENTRAL_BASE_URL / CENTRAL_CLIENT_ID / CENTRAL_CLIENT_SECRET in the env file and restart the service.</div>
+{% endif %}
+<form class="filters" method="get">
+  <select name="site">
+    <option value="">All sites</option>
+    {% for s in sites %}<option {{ 'selected' if f.site == s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <input name="q" value="{{ f.q }}" placeholder="Search event, device, client…">
+  <button>Filter</button>
+</form>
+<p class="muted">{{ total }} event{{ "" if total == 1 else "s" }}</p>
+<table class="grid">
+  <thead><tr><th>Time</th><th>Event</th><th>Category</th><th>Site</th><th>Source</th></tr></thead>
+  <tbody>
+  {% for e in rows %}
+    <tr>
+      <td class="nowrap">{{ e.time_at|localtime }}</td>
+      <td>{{ e.name or "-" }}<div class="sub">{{ e.description or "" }}</div></td>
+      <td>{{ e.category or "-" }}</td>
+      <td>{{ e.site or "-" }}</td>
+      <td>{{ e.source or "-" }}<div class="sub">{{ e.source_type or "" }}</div></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="empty">No events yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% set pages = ((total - 1) // page_size) + 1 %}
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a href="?site={{ f.site }}&q={{ f.q|urlencode }}&page={{ page - 1 }}">← Previous</a>{% endif %}
+  <span>Page {{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a href="?site={{ f.site }}&q={{ f.q|urlencode }}&page={{ page + 1 }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

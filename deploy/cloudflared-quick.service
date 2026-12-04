@@ -1,0 +1,19 @@
+[Unit]
+Description=Cloudflare quick tunnel for the Central Hub webhook (the URL changes on every restart)
+After=network-online.target caddy.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+# Origin = the webhook-only Caddy listener (127.0.0.1:8081), not the dashboard
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8081
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

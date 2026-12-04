@@ -1,0 +1,27 @@
+[Unit]
+Description=Central Hub (Aruba Central webhook, dashboard and proactive sweep)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=centralhub
+Group=centralhub
+WorkingDirectory=/opt/central-hub
+EnvironmentFile=/etc/central-hub/central-hub.env
+Environment=DATA_DIR=/var/lib/central-hub
+Environment=LOG_DIR=/var/log/central-hub
+LogsDirectory=central-hub
+ExecStart=/opt/central-hub/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/central-hub /var/log/central-hub
+
+[Install]
+WantedBy=multi-user.target

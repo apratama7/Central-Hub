@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Store the Anthropic API key for the AI agent and restart Central Hub.
+
+Run on the server:  sudo central-hub-set-anthropic-key
+The key is typed hidden (not shown on screen or in shell history).
+If AGENT_MODE is off, it is switched to shadow (analysis in the dashboard only).
+"""
+import getpass
+import os
+import subprocess
+import sys
+
+ENV_FILE = "/etc/central-hub/central-hub.env"
+
+if os.geteuid() != 0:
+    sys.exit("Run with sudo")
+
+key = getpass.getpass("Anthropic API key (sk-ant-...): ").strip()
+if not key.startswith("sk-ant-") or len(key) < 40 or any(c.isspace() for c in key):
+    sys.exit("That does not look like an Anthropic API key; nothing changed")
+
+lines = [l for l in open(ENV_FILE).read().splitlines() if not l.startswith("ANTHROPIC_API_KEY=")]
+mode = next((l.split("=", 1)[1].strip() for l in lines if l.startswith("AGENT_MODE=")), "off")
+if mode == "off":
+    lines = [l for l in lines if not l.startswith("AGENT_MODE=")] + ["AGENT_MODE=shadow"]
+    mode = "shadow"
+lines.append(f"ANTHROPIC_API_KEY={key}")
+
+tmp = ENV_FILE + ".tmp"
+with open(tmp, "w") as f:
+    f.write("\n".join(lines) + "\n")
+st = os.stat(ENV_FILE)
+os.chown(tmp, st.st_uid, st.st_gid)
+os.chmod(tmp, 0o640)
+os.replace(tmp, ENV_FILE)
+
+subprocess.run(["systemctl", "restart", "central-hub"], check=True)
+print(f"Key saved, AGENT_MODE={mode}, central-hub restarted. Check the Incidents page in the dashboard.")

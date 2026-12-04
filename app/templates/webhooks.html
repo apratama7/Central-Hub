@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Webhook log · Central Hub{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="30">{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Webhook URL for Central</h2>
+  <code class="block">{{ webhook_url }}</code>
+  <p class="muted">Replace &lt;WEBHOOK_PATH_TOKEN&gt; with the value from the server env file, or run <code>sudo central-hub-webhook-url</code> on the server. Signature check mode: <b>{{ hmac_mode }}</b>.</p>
+</section>
+<h2>Last 50 requests</h2>
+<table class="grid">
+  <thead><tr><th>Time</th><th>From</th><th>Signature</th><th>Result</th><th>Payload</th></tr></thead>
+  <tbody>
+  {% for w in rows %}
+  <tr>
+    <td class="nowrap">{{ w.received_at|localtime }}</td>
+    <td>{{ w.remote_ip }}</td>
+    <td><span class="tag">{{ w.signature }}</span></td>
+    <td>{{ w.result }}</td>
+    <td><details><summary>view</summary><pre>{{ w.body }}</pre><pre class="muted">{{ w.headers|pretty }}</pre></details></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="empty">No webhooks received yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

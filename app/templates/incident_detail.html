@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Incident #{{ inc.id }} · Central Hub{% endblock %}
+{% block head %}{% if inc.analysis_state in ("pending", "running") %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% block content %}
+<p><a href="/incidents">← Back to incidents</a></p>
+<div class="two">
+  <section class="card">
+    <h1><span class="badge sev-{{ (inc.severity or '')|lower }}">{{ inc.severity or "-" }}</span> {{ inc.title or "Incident #" ~ inc.id }}</h1>
+    <dl class="kv">
+      <dt>Status</dt><dd>{{ inc.status }}{% if inc.resolved_at %} · resolved {{ inc.resolved_at|localtime }}{% endif %}</dd>
+      <dt>Site</dt><dd>{{ inc.site or "-" }}</dd>
+      <dt>Started</dt><dd>{{ inc.created_at|localtime }}</dd>
+      <dt>Last alert</dt><dd>{{ inc.last_alert_at|localtime }}</dd>
+      <dt>Analysis</dt><dd><span class="tag state-{{ inc.analysis_state }}">{{ inc.analysis_state }}</span>
+        {% if inc.analysis_state == "pending" %} · waits {{ agent.window }} s of quiet before analysing{% endif %}</dd>
+      {% if inc.model %}<dt>Model</dt><dd><code>{{ inc.model }}</code> · {{ inc.duration_ms }} ms · {{ "{:,}".format(inc.input_tokens) }} in / {{ "{:,}".format(inc.output_tokens) }} out tokens</dd>{% endif %}
+      <dt>Notified</dt><dd>{{ inc.notified_at|localtime if inc.notified_at else "no" }}</dd>
+    </dl>
+    {% if inc.error %}<div class="flash err">Analysis error: {{ inc.error }}</div>{% endif %}
+
+    {% if a %}
+    <h2>Likely root cause <span class="tag">confidence {{ a.confidence }}</span></h2>
+    <p>{{ a.root_cause }}</p>
+    <h3>Impact</h3>
+    <p>{{ a.impact }}{% if a.affected_clients is not none and a.affected_clients >= 0 %} · {{ a.affected_clients }} clients affected{% endif %}</p>
+    <h3>Evidence</h3>
+    <ul>{% for e in a.evidence %}<li>{{ e }}</li>{% endfor %}</ul>
+    <h3>Recommended actions</h3>
+    <ol>{% for s in a.recommended_actions %}<li>{{ s }}</li>{% endfor %}</ol>
+    {% endif %}
+
+    <form method="post" action="/incidents/{{ inc.id }}/reanalyze" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button {{ 'disabled' if inc.analysis_state in ("pending", "running") or not agent.enabled }}>Re-analyse</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Message</h2>
+    <form method="post" action="/incidents/{{ inc.id }}/send">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Sent to all enabled recipients
+        <textarea name="message" rows="10">{{ a.message if a else "" }}</textarea></label>
+      <button class="primary" {{ 'disabled' if not a }}>Send now</button>
+    </form>
+
+    <h3>Alerts in this incident ({{ alerts|length }})</h3>
+    <table class="grid small">
+      {% for al in alerts %}
+      <tr onclick="location='/alerts/{{ al.id }}'">
+        <td class="nowrap">{{ (al.created_at or al.first_seen)|localtime }}</td>
+        <td><span class="badge sev-{{ (al.severity or '')|lower }}">{{ al.severity or "-" }}</span></td>
+        <td><a href="/alerts/{{ al.id }}">{{ al.name }}</a><div class="sub">{{ al.device or "" }}</div></td>
+        <td>{{ al.status }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
+</div>
+
+{% if tools %}
+<section class="card">
+  <h2>Agent tool calls ({{ tools|length }})</h2>
+  <table class="grid small">
+    <thead><tr><th>Tool</th><th>Input</th><th>Result</th><th>Time</th></tr></thead>
+    <tbody>
+    {% for t in tools %}
+      <tr>
+        <td><code>{{ t.tool }}</code></td>
+        <td><code>{{ t.input|tojson }}</code></td>
+        <td>{% if not t.ok %}<span class="err-text">✖</span> {% endif %}<details><summary>{{ t.result[:80] }}</summary><pre>{{ t.result }}</pre></details></td>
+        <td class="nowrap">{{ t.ms }} ms</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

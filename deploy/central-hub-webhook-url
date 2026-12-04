@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Print the public webhook URL (Cloudflare quick tunnel) to paste into Aruba Central.
+# Run:  sudo central-hub-webhook-url
+set -euo pipefail
+ENV_FILE=/etc/central-hub/central-hub.env
+TOKEN=$(grep '^WEBHOOK_PATH_TOKEN=' "$ENV_FILE" | cut -d= -f2)
+HOST=$(journalctl -u cloudflared-quick --no-pager -o cat 2>/dev/null \
+  | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1 || true)
+if [ -z "$HOST" ]; then
+  echo "Tunnel is not ready. Check: systemctl status cloudflared-quick" >&2
+  exit 1
+fi
+echo "$HOST/webhook/central/$TOKEN"

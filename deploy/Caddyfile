@@ -1,0 +1,29 @@
+# /etc/caddy/Caddyfile
+# Caddy gets a Let's Encrypt certificate automatically (needs ports 80 and 443 open from the internet
+# and the domain's DNS pointing at the server's public IP).
+
+central-hub.example.com {
+	# Only the webhook and health check endpoints are reachable from the internet
+	@public path /webhook/central/* /healthz
+	handle @public {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Dashboard and /api/v1 only from the office network / VPN. Adjust the IP ranges.
+	@internal remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+	handle @internal {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+
+	request_body {
+		max_size 2MB
+	}
+
+	log {
+		output file /var/log/caddy/central-hub.log
+	}
+}

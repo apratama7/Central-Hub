@@ -1,0 +1,26 @@
+[Unit]
+Description=Central Hub WhatsApp gateway (QR login, unofficial)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=centralhub
+Group=centralhub
+WorkingDirectory=/opt/central-hub/wa-gateway
+EnvironmentFile=/etc/central-hub/central-hub.env
+Environment=WA_AUTH_DIR=/var/lib/central-hub/wa-auth
+Environment=WA_GATEWAY_HOST=127.0.0.1
+Environment=WA_GATEWAY_PORT=3100
+ExecStart=/usr/bin/node index.js
+Restart=on-failure
+RestartSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/central-hub
+
+[Install]
+WantedBy=multi-user.target

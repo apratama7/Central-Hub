@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Daily summary · Central Hub{% endblock %}
+{% block content %}
+<p><a href="/findings">← Back to findings</a></p>
+<section class="card">
+  <h1>Daily summary</h1>
+  <p class="muted">
+    {% if enabled and pro.mode == "active" %}Sent automatically every day at {{ "%02d"|format(hour) }}:00 local time.
+    {% elif not enabled %}Automatic sending is off (Settings → Proactive troubleshooting → Daily summary).
+    {% else %}Sent automatically only in active mode (now: {{ pro.mode }}).{% endif %}
+    This is what it would say right now.</p>
+  <form method="post" action="/findings-summary/send">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Sent to all enabled recipients
+      <textarea name="message" rows="14">{{ text }}</textarea></label>
+    <button class="primary">Send now</button>
+  </form>
+</section>
+{% endblock %}

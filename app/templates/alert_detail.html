@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ a.name }} · Central Hub{% endblock %}
+{% block content %}
+<p><a href="/">← Back to alerts</a></p>
+<div class="two">
+  <section class="card">
+    <h1><span class="badge sev-{{ (a.severity or '')|lower }}">{{ a.severity or "-" }}</span> {{ a.name }}</h1>
+    <dl class="kv">
+      <dt>Status</dt><dd>{{ a.status }}</dd>
+      <dt>Site</dt><dd>{{ a.site or "-" }}</dd>
+      <dt>Device</dt><dd>{{ a.device or "-" }} ({{ a.device_type or "-" }})</dd>
+      <dt>Category</dt><dd>{{ a.category or "-" }}</dd>
+      <dt>Alert time</dt><dd>{{ a.created_at|localtime }}</dd>
+      <dt>First received</dt><dd>{{ a.first_seen|localtime }} via {{ a.source }}</dd>
+      <dt>Last updated</dt><dd>{{ a.last_seen|localtime }}</dd>
+    </dl>
+    <p>{{ a.summary or "" }}</p>
+    <details><summary>Raw payload</summary><pre>{{ a.raw|pretty }}</pre></details>
+  </section>
+
+  <section class="card">
+    <h2>Send notification</h2>
+    <form method="post" action="/alerts/{{ a.id }}/notify">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Message <textarea name="message" rows="9">{{ message }}</textarea></label>
+      {% if recipients %}
+      <fieldset><legend>Saved recipients</legend>
+        {% for r in recipients %}
+        <label class="check"><input type="checkbox" name="recipient_ids" value="{{ r.id }}" {{ 'disabled' if not ready[r.channel] }}>
+          {{ r.label }} <span class="tag">{{ channels[r.channel] }}</span>{% if not ready[r.channel] %} <i class="muted">(channel not configured)</i>{% endif %}</label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
+      <fieldset><legend>Or send to another number / chat ID</legend>
+        <div class="row">
+          <select name="adhoc_channel">
+            {% for k, v in channels.items() %}<option value="{{ k }}" {{ 'disabled' if not ready[k] }}>{{ v }}</option>{% endfor %}
+          </select>
+          <input name="adhoc_target" placeholder="08xxxx / 628xxxx / chat_id">
+        </div>
+      </fieldset>
+      <button class="primary">Send</button>
+    </form>
+
+    {% if logs %}
+    <h3>Notification history for this alert</h3>
+    <table class="grid small">
+      {% for l in logs %}
+      <tr><td class="nowrap">{{ l.sent_at|localtime }}</td><td>{{ channels.get(l.channel, l.channel) }}</td><td>{{ l.target }}</td>
+        <td>{% if l.ok %}<span class="ok-text">✔ sent</span>{% else %}<span class="err-text" title="{{ l.detail }}">✖ {{ l.detail[:60] }}</span>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

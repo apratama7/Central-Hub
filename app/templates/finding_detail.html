@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Finding #{{ fd.id }} · Central Hub{% endblock %}
+{% block head %}{% if fd.analysis_state in ("pending", "running") %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% block content %}
+{% macro act(name, label, cls="") %}
+<form method="post" action="/findings/{{ fd.id }}/action" class="logout">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ name }}">
+  <button class="{{ cls }}">{{ label }}</button>
+</form>
+{% endmacro %}
+<p><a href="/findings">← Back to findings</a></p>
+<div class="two">
+  <section class="card">
+    <h1><span class="badge sev-{{ (fd.severity or '')|lower }}">{{ fd.severity }}</span> {{ a.title or fd.title }}</h1>
+    <dl class="kv">
+      <dt>Detector</dt><dd><span class="tag">{{ fd.detector }}</span> {{ fd.title }}</dd>
+      <dt>Status</dt><dd>{{ fd.status }}{% if fd.recovered_at %} · {{ fd.recovered_at|localtime }}{% endif %}
+        {% if fd.reopened %} · reopened ×{{ fd.reopened }}{% endif %}</dd>
+      <dt>Site / object</dt><dd>{{ fd.site or "-" }} · {{ fd.object }}</dd>
+      <dt>First seen</dt><dd>{{ fd.first_seen|localtime }}</dd>
+      <dt>Last seen</dt><dd>{{ fd.last_seen|localtime }} · fired in {{ fd.hits }} sweep(s)</dd>
+      {% if fd.incident_id %}<dt>Incident</dt><dd><a href="/incidents/{{ fd.incident_id }}">#{{ fd.incident_id }}</a> (alerts at the same site)</dd>{% endif %}
+      <dt>Analysis</dt><dd><span class="tag state-{{ fd.analysis_state }}">{{ fd.analysis_state }}</span>
+        {% if fd.analysis_state == "skipped" %} · AI investigation off, agent disabled or Info severity{% endif %}</dd>
+      {% if fd.model %}<dt>Model</dt><dd><code>{{ fd.model }}</code> · {{ fd.duration_ms }} ms · {{ "{:,}".format(fd.input_tokens) }} in / {{ "{:,}".format(fd.output_tokens) }} out tokens</dd>{% endif %}
+      <dt>Notified</dt><dd>{{ fd.notified_at|localtime if fd.notified_at else "no" }} <span class="muted small">(mode at creation: {{ fd.mode }})</span></dd>
+    </dl>
+    {% if fd.error %}<div class="flash err">Analysis error: {{ fd.error }}</div>{% endif %}
+
+    <h2>What the detector saw</h2>
+    <p>{{ fd.summary }}</p>
+    {% if evidence %}<ul>{% for e in evidence %}<li><code>{{ e }}</code></li>{% endfor %}</ul>{% endif %}
+
+    {% if a %}
+    <h2>Likely cause <span class="tag">confidence {{ a.confidence }}</span></h2>
+    <p>{{ a.root_cause }}</p>
+    <h3>Impact</h3>
+    <p>{{ a.impact }}{% if a.affected_clients is not none and a.affected_clients >= 0 %} · {{ a.affected_clients }} clients affected{% endif %}</p>
+    <h3>Evidence (agent)</h3>
+    <ul>{% for e in a.evidence %}<li>{{ e }}</li>{% endfor %}</ul>
+    <h3>Recommended actions</h3>
+    <ol>{% for s in a.recommended_actions %}<li>{{ s }}</li>{% endfor %}</ol>
+    {% if a.remediation_error %}<p class="muted small">The agent suggested a config fix, but it was not valid as a plan: {{ a.remediation_error }}</p>{% endif %}
+    {% endif %}
+
+    {% if plans %}
+    <h2>Proposed fix</h2>
+    {% for p in plans %}
+    <div class="card">
+      <div><a href="/plans/{{ p.id }}"><code>{{ p.id }}</code></a> {{ p.title }} · <b>{{ p.status }}</b>
+        {% if p.status == "proposed" and p.is_expired %}<span class="err-text"> (expired, rebuild)</span>{% endif %}</div>
+      {% if p.reason %}<div class="sub">{{ p.reason }}</div>{% endif %}
+      <ul>{% for s in p.steps_view %}<li>{{ s.description }}{% if s.diff %}<pre>{% for d in s.diff %}{{ d }}
+{% endfor %}</pre>{% endif %}</li>{% endfor %}</ul>
+      {% if p.status == "proposed" %}<a href="/plans/{{ p.id }}">Review and decide →</a>
+        {% if not write_on %}<span class="muted small"> (applying is disabled in Settings)</span>{% endif %}{% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <div class="row">
+      <span class="muted">Was this finding useful?</span>
+      {{ act("useful", "👍 Useful" ~ (" ✓" if fd.feedback == "useful" else "")) }}
+      {{ act("not_useful", "👎 Not useful" ~ (" ✓" if fd.feedback == "not_useful" else "")) }}
+    </div>
+    <div class="row">
+      {% if fd.analysis_state not in ("pending", "running") and pro.agent %}{{ act("reanalyze", "Re-analyse") }}{% endif %}
+      {% if fd.status != "closed" %}{{ act("close", "Close finding", "danger") }}{% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Message</h2>
+    <form method="post" action="/findings/{{ fd.id }}/action">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="send">
+      <label>Sent to all enabled recipients
+        <textarea name="message" rows="10">{{ message }}</textarea></label>
+      <button class="primary">Send now</button>
+    </form>
+
+    {% if metrics %}
+    <h3>Metrics</h3>
+    <pre>{{ metrics|tojson(indent=2) }}</pre>
+    {% endif %}
+
+    <h3>Other findings at this site (±2 h)</h3>
+    <table class="grid small">
+      {% for r in related %}
+      <tr onclick="location='/findings/{{ r.id }}'">
+        <td class="nowrap">{{ r.first_seen|localtime }}</td>
+        <td><span class="badge sev-{{ (r.severity or '')|lower }}">{{ r.severity }}</span></td>
+        <td><a href="/findings/{{ r.id }}">{{ r.title }}</a> <span class="tag">{{ r.detector }}</span><div class="sub">{{ r.object }}</div></td>
+        <td>{{ r.status }}</td>
+      </tr>
+      {% else %}
+      <tr><td class="empty">None</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+</div>
+
+{% if tools %}
+<section class="card">
+  <h2>Agent tool calls ({{ tools|length }})</h2>
+  <table class="grid small">
+    <thead><tr><th>Tool</th><th>Input</th><th>Result</th><th>Time</th></tr></thead>
+    <tbody>
+    {% for t in tools %}
+      <tr>
+        <td><code>{{ t.tool }}</code></td>
+        <td><code>{{ t.input|tojson }}</code></td>
+        <td>{% if not t.ok %}<span class="err-text">✖</span> {% endif %}<details><summary>{{ t.result[:80] }}</summary><pre>{{ t.result }}</pre></details></td>
+        <td class="nowrap">{{ t.ms }} ms</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Findings · Central Hub{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
+{% block content %}
+<section class="card agent-bar">
+  <div><b>Proactive sweep</b> ·
+    {% if pro.mode == "off" %}<span class="muted">off</span>
+    {% elif not pro.on %}<span class="err-text">{{ pro.mode }} — Central API not configured</span>
+    {% else %}<span class="ok-text">{{ pro.mode }}</span>{% endif %}
+    · every {{ pro.interval }} s · AI investigation:
+    {% if pro.ai and pro.agent %}<span class="ok-text">on</span>{% elif pro.ai %}<span class="muted">waiting for agent (mode/key)</span>{% else %}<span class="muted">off</span>{% endif %}
+  </div>
+  <div class="muted small">
+    Last sweep: {{ pro.last|localtime if pro.last else "not yet" }}
+    {% if pro.stats %} · {{ pro.stats.signals }} signals, {{ pro.stats.new }} new, {{ pro.stats.recovered }} recovered{% endif %}
+    {% if pro.mode == "shadow" %} · Shadow mode: findings are shown here only, nothing is sent.{% endif %}
+    {% if pro.mode == "active" %} · Active mode: {{ pro.min_sev }}+ findings are sent to recipients.{% endif %}
+    · Feedback: {{ feedback.get("useful", 0) }} useful / {{ feedback.get("not_useful", 0) }} not useful
+    · <a href="/findings-summary">Daily summary</a> · <a href="/plans">Fix plans</a>
+  </div>
+  {% if pro.error %}<div class="err-text small">Last sweep error: {{ pro.error }}</div>{% endif %}
+</section>
+
+<form class="filters" method="get">
+  <select name="status">
+    {% for s in ["open", "recovered", "closed", ""] %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ (s ~ " (" ~ counts.get(s, 0) ~ ")") if s else "All findings" }}</option>{% endfor %}
+  </select>
+  <select name="severity">
+    {% for s in ["", "Critical", "Major", "Minor", "Info"] %}<option value="{{ s }}" {{ 'selected' if f.severity == s }}>{{ s or "Any severity" }}</option>{% endfor %}
+  </select>
+  <select name="detector">
+    {% for d, label in [("", "Any detector"), ("D1", "D1 device offline"), ("D1b", "D1b reboot"), ("D2", "D2 IP changed"),
+       ("D3", "D3 auth server"), ("D4", "D4 auth failures"), ("D5", "D5 DHCP timeouts"), ("D6", "D6 onboarding"),
+       ("D7", "D7 poor signal"), ("D8", "D8 client drop"), ("D9", "D9 config change")] %}
+      <option value="{{ d }}" {{ 'selected' if f.detector == d }}>{{ label }}</option>{% endfor %}
+  </select>
+  <button>Filter</button>
+</form>
+
+<p class="muted">{{ total }} finding{{ "" if total == 1 else "s" }}</p>
+<table class="grid">
+  <thead><tr><th>#</th><th>Last seen</th><th>Severity</th><th>Finding</th><th>Site / object</th><th>Analysis</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr onclick="location='/findings/{{ r.id }}'">
+      <td>{{ r.id }}</td>
+      <td class="nowrap">{{ r.last_seen|localtime }}<div class="sub">since {{ r.first_seen|localtime }}</div></td>
+      <td><span class="badge sev-{{ (r.severity or '')|lower }}">{{ r.severity }}</span></td>
+      <td><a href="/findings/{{ r.id }}">{{ r.a.title or r.title }}</a> <span class="tag">{{ r.detector }}</span>
+        <div class="sub">{{ (r.a.root_cause or r.summary or "")[:170] }}</div></td>
+      <td>{{ r.site or "-" }}<div class="sub">{{ r.object }}</div></td>
+      <td><span class="tag state-{{ r.analysis_state }}">{{ r.analysis_state }}</span>
+        {% if r.a.confidence %}<div class="sub">confidence {{ r.a.confidence }}</div>{% endif %}</td>
+      <td>{{ r.status }}{% if r.reopened %}<div class="sub">reopened ×{{ r.reopened }}</div>{% endif %}
+        {% if r.notified_at %}<div class="sub">notified</div>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">No findings. The sweep checks device state and Central events every few minutes.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% set pages = ((total - 1) // page_size) + 1 %}
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a href="?status={{ f.status }}&severity={{ f.severity }}&detector={{ f.detector }}&page={{ page - 1 }}">← Previous</a>{% endif %}
+  <span>Page {{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a href="?status={{ f.status }}&severity={{ f.severity }}&detector={{ f.detector }}&page={{ page + 1 }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

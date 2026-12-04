@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Notifications · Central Hub{% endblock %}
+{% block content %}
+<section class="channels">
+  {% for k, v in channels.items() %}
+  <div class="card chan">
+    <b>{{ v }}</b>
+    {% if ready[k] %}<span class="ok-text">● enabled</span>{% else %}<span class="muted">○ not configured</span>{% endif %}
+    {% if k == "wa_cloud" and ready[k] %}<div class="sub">{{ "Template: " ~ wa_template if wa_template else "Free text (only within 24 h after the recipient messaged you)" }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<div class="two">
+  <section class="card">
+    <h2>Auto-notify rules</h2>
+    <form method="post" action="/notifications/rules">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="check"><input type="checkbox" name="auto_notify" value="1" {{ 'checked' if settings.auto_notify == '1' }}> Automatically notify all enabled recipients when a new alert arrives</label>
+      <label>Minimum severity
+        <select name="min_severity">{% for s in severities %}<option {{ 'selected' if settings.min_severity == s }}>{{ s }}</option>{% endfor %}</select>
+      </label>
+      <label class="check"><input type="checkbox" name="notify_cleared" value="1" {{ 'checked' if settings.notify_cleared == '1' }}> Also notify when an alert is cleared</label>
+      <label>Only alerts whose name contains (comma-separated, empty = all)
+        <input name="name_filter" value="{{ settings.name_filter }}" placeholder="AP Offline, Switch Down">
+      </label>
+      <label>Only these sites (comma-separated, empty = all)
+        <input name="site_filter" value="{{ settings.site_filter }}" placeholder="HQ, Branch-1">
+      </label>
+      <p class="muted">Alerts arriving close together are batched every few seconds. During an alert storm, a single summary message is sent instead of dozens.</p>
+      <button class="primary">Save rules</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>WhatsApp — QR login</h2>
+    <div id="wa-box"><p class="muted">Loading status…</p></div>
+    <form method="post" action="/notifications/wa/logout" id="wa-logout" hidden>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="danger" onclick="return confirm('Log WhatsApp out of this server?')">Log out WhatsApp</button>
+    </form>
+    <p class="muted small">QR login uses WhatsApp Web unofficially. Use a dedicated number, not your main personal one: WhatsApp may ban the number. For production, use the official WhatsApp Cloud API.</p>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Recipients</h2>
+  <table class="grid">
+    <thead><tr><th>Label</th><th>Channel</th><th>Target</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for r in recipients %}
+      <tr>
+        <td>{{ r.label }}</td><td>{{ channels[r.channel] }}</td><td>{{ r.target }}</td>
+        <td>{{ "enabled" if r.enabled else "disabled" }}</td>
+        <td class="actions">
+          <form method="post" action="/notifications/test"><input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="channel" value="{{ r.channel }}"><input type="hidden" name="target" value="{{ r.target }}">
+            <button {{ 'disabled' if not ready[r.channel] }}>Test</button></form>
+          <form method="post" action="/notifications/recipients/{{ r.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}">
+            <button>{{ "Disable" if r.enabled else "Enable" }}</button></form>
+          <form method="post" action="/notifications/recipients/{{ r.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="danger" onclick="return confirm('Delete this recipient?')">Delete</button></form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">No recipients yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h3>Add recipient</h3>
+  <form method="post" action="/notifications/recipients" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <select name="channel">{% for k, v in channels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <input name="target" placeholder="WhatsApp number (08xx / 628xx) or Telegram chat ID" required>
+    <input name="label" placeholder="Label, e.g. NOC On-call">
+    <button class="primary">Add</button>
+  </form>
+  {% if ready.telegram %}
+  <p class="muted small">Don't know the Telegram chat ID? Send any message to the bot (or add the bot to a group), then
+    <button type="button" class="link" onclick="findChats()">find chat IDs</button>.</p>
+  <div id="tg-chats"></div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Recent notifications</h2>
+  <table class="grid small">
+    <thead><tr><th>Time</th><th>Channel</th><th>Target</th><th>Alert</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for l in logs %}
+      <tr><td class="nowrap">{{ l.sent_at|localtime }}</td><td>{{ channels.get(l.channel, l.channel) }}</td><td>{{ l.target }}</td>
+        <td>{% if l.alert_id %}<a href="/alerts/{{ l.alert_id }}">#{{ l.alert_id }}</a>{% else %}-{% endif %}</td>
+        <td>{% if l.ok %}<span class="ok-text">✔</span>{% else %}<span class="err-text">✖ {{ l.detail[:80] }}</span>{% endif %}</td></tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">No notifications sent yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function waStatus() {
+  const box = document.getElementById("wa-box"), logout = document.getElementById("wa-logout");
+  try {
+    const s = await (await fetch("/notifications/wa/status")).json();
+    logout.hidden = s.state !== "connected";
+    if (s.state === "disabled") box.innerHTML = '<p class="muted">WhatsApp gateway is not enabled (WA_GATEWAY_URL is empty).</p>';
+    else if (s.state === "unreachable") box.innerHTML = '<p class="err-text">Cannot reach the wa-gateway service. Check: systemctl status wa-gateway</p>';
+    else if (s.state === "connected") box.innerHTML = `<p class="ok-text">● Connected as <b>${esc(s.me?.name || "")}</b> (${esc(s.me?.number || "")})</p>`;
+    else if (s.state === "qr" && s.qr) box.innerHTML = `<p>Scan with WhatsApp on your phone: <b>Linked devices → Link a device</b></p><img class="qr" src="${s.qr}" alt="WhatsApp QR code">`;
+    else box.innerHTML = `<p class="muted">Status: ${esc(s.state)}${s.error ? " — " + esc(s.error) : ""}</p>`;
+  } catch (e) { box.innerHTML = '<p class="err-text">Failed to load status</p>'; }
+}
+async function findChats() {
+  const el = document.getElementById("tg-chats");
+  el.textContent = "Searching…";
+  const r = await (await fetch("/notifications/telegram-chats")).json();
+  if (r.error) { el.textContent = r.error; return; }
+  el.innerHTML = r.chats.length
+    ? "<ul>" + r.chats.map(c => `<li><code>${esc(c.id)}</code> — ${esc(c.name)} (${esc(c.type)})</li>`).join("") + "</ul>"
+    : "No chats yet. Send a message to the bot first, then try again.";
+}
+waStatus(); setInterval(waStatus, 4000);
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+# Pinned to the versions Central Hub is tested with. ./run.sh installs these into .venv automatically.
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn[standard]==0.54.0
+jinja2==3.1.6
+httpx==0.28.1
+python-multipart==0.0.34
+itsdangerous==2.2.0
+truststore==0.10.5
+anthropic==2.14.0
+cryptography==50.0.2

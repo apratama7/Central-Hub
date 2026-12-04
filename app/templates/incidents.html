@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Incidents · Central Hub{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="30">{% endblock %}
+{% block content %}
+<section class="card agent-bar">
+  <div><b>AI agent</b> ·
+    {% if agent.mode == "off" %}<span class="muted">off</span>
+    {% elif not agent.key_set %}<span class="err-text">{{ agent.mode }} — ANTHROPIC_API_KEY not set</span>
+    {% else %}<span class="ok-text">{{ agent.mode }}</span>{% endif %}
+    · model <code>{{ agent.model }}</code> · correlation window {{ agent.window }} s
+  </div>
+  <div class="muted small">Tokens this month: {{ "{:,}".format(agent.used) }} / {{ "{:,}".format(agent.budget) }}
+    {% if agent.mode == "shadow" %} · Shadow mode: analyses are shown here only; notifications still use the rules.{% endif %}
+    {% if agent.mode == "active" %} · Active mode: one AI message per incident replaces per-alert notifications.{% endif %}
+  </div>
+</section>
+
+<form class="filters" method="get">
+  <select name="status">
+    {% for s in ["", "open", "resolved"] %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ s or "All incidents" }}</option>{% endfor %}
+  </select>
+  <button>Filter</button>
+</form>
+
+<p class="muted">{{ total }} incident{{ "" if total == 1 else "s" }}</p>
+<table class="grid">
+  <thead><tr><th>#</th><th>Started</th><th>Severity</th><th>Incident</th><th>Site</th><th>Alerts</th><th>Analysis</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr onclick="location='/incidents/{{ r.id }}'">
+      <td>{{ r.id }}</td>
+      <td class="nowrap">{{ r.created_at|localtime }}</td>
+      <td><span class="badge sev-{{ (r.severity or '')|lower }}">{{ r.severity or "-" }}</span></td>
+      <td><a href="/incidents/{{ r.id }}">{{ r.title or "-" }}</a>
+        {% if r.a.root_cause %}<div class="sub">{{ r.a.root_cause[:160] }}</div>{% endif %}</td>
+      <td>{{ r.site or "-" }}</td>
+      <td>{{ r.n_alerts }}</td>
+      <td><span class="tag state-{{ r.analysis_state }}">{{ r.analysis_state }}</span>
+        {% if r.a.confidence %}<div class="sub">confidence {{ r.a.confidence }}</div>{% endif %}</td>
+      <td>{{ r.status }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">No incidents yet. New active alerts are grouped into incidents per site.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% set pages = ((total - 1) // page_size) + 1 %}
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a href="?status={{ f.status }}&page={{ page - 1 }}">← Previous</a>{% endif %}
+  <span>Page {{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a href="?status={{ f.status }}&page={{ page + 1 }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

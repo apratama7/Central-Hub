@@ -1,0 +1,15 @@
+{
+  "name": "central-hub-wa-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WhatsApp sidecar (QR login via Baileys) for Central Hub. Listens on 127.0.0.1 only.",
+  "type": "module",
+  "main": "index.js",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node index.js" },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4"
+  }
+}

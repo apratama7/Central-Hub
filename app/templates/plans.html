@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Plans · Central Hub{% endblock %}
+{% block content %}
+<section class="card agent-bar">
+  <div><b>Fix plans</b> ·
+    agent proposals: {% if plans_on %}<span class="ok-text">on</span>{% else %}<span class="muted">off</span>{% endif %} ·
+    applying to Central: {% if write_on %}<span class="ok-text">allowed</span>{% else %}<span class="err-text">disabled</span>{% endif %}
+    · a plan is valid {{ ttl }} min, then must be rebuilt
+  </div>
+  <div class="muted small">A plan is built against the current Central config and writes nothing until an admin approves it.
+    Every apply is logged; when a step fails, completed steps are rolled back where possible.
+    {% if not write_on %}Turn on "Allow applying plans to Central" in <a href="/settings#proactive">Settings</a> to enable Approve.{% endif %}</div>
+</section>
+
+<form class="filters" method="get">
+  <select name="status">
+    {% for s in ["", "proposed", "applied", "failed", "rejected", "superseded"] %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ s or "All plans" }}</option>{% endfor %}
+  </select>
+  <button>Filter</button>
+</form>
+
+<table class="grid">
+  <thead><tr><th>Plan</th><th>Created</th><th>Change</th><th>Finding</th><th>Source</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr onclick="location='/plans/{{ r.id }}'">
+      <td><a href="/plans/{{ r.id }}"><code>{{ r.id }}</code></a></td>
+      <td class="nowrap">{{ r.created_at|localtime }}</td>
+      <td>{{ r.title }}{% if r.reason %}<div class="sub">{{ r.reason[:150] }}</div>{% endif %}</td>
+      <td>{% if r.finding_id %}<a href="/findings/{{ r.finding_id }}">#{{ r.finding_id }}</a> {{ r.finding_title or "" }}<div class="sub">{{ r.site or "" }}</div>{% else %}-{% endif %}</td>
+      <td>{{ r.source }}</td>
+      <td><span class="tag state-{{ 'done' if r.status == 'applied' else ('failed' if r.status == 'failed' else ('pending' if r.status == 'proposed' else '')) }}">{{ r.status }}</span>
+        {% if r.status == "proposed" and r.is_expired %}<div class="sub err-text">expired, rebuild</div>{% endif %}
+        {% if r.decided_by %}<div class="sub">{{ r.decided_by }} · {{ r.decided_at|localtime }}</div>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="empty">No plans yet. The agent proposes one when a finding is caused by a Central config setting.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

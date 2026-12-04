@@ -1,0 +1,97 @@
+# Features
+
+## Alerts and events
+
+- **Polling** (needs the Central API client): active and cleared alerts every `POLL_ALERTS_SECONDS`, events per site
+  every `POLL_EVENTS_SECONDS`. The first alert poll only builds a baseline, so turning polling on does not send old
+  alerts.
+- **Webhooks** (optional, see [publishing.md](publishing.md)): alerts arrive in real time. Webhook and polled alerts
+  are merged by alert id.
+- New Central's webhook challenge, `OPTIONS` rate negotiation, CloudEvents payloads, RFC 9421 signatures and Classic
+  Central HMAC signatures are supported.
+
+## Incidents and AI analysis
+
+New active alerts from the same site that arrive within `AGENT_MERGE_MINUTES` form one **incident**. After
+`AGENT_WINDOW_SECONDS` without new alerts (at most `AGENT_MAX_WAIT_SECONDS`) the agent investigates it with read-only
+tools: incident alerts, site devices, device details, events, site health, other active alerts and earlier incidents.
+The result (title, severity, likely cause with confidence, impact, evidence, recommended actions, message) is stored
+with a log of every tool call.
+
+- `AGENT_MODE=shadow`: analysis visible in the dashboard only; rule-based notifications continue.
+- `AGENT_MODE=active`: one AI message per incident replaces per-alert messages. Any failure (no credit, timeout,
+  budget used up) falls back to a rule-based message, so no alert is dropped.
+
+The agent uses the Anthropic API (paid per token, separate from Claude.ai subscriptions). Cost is capped by
+`AGENT_MONTHLY_TOKEN_BUDGET`. **Settings → Test Anthropic key** checks the key without using tokens.
+
+## Proactive troubleshooting (findings)
+
+After each events poll (at least every `SWEEP_SECONDS`) the sweep reads device state, client counts per site, the
+client list (to map BSSIDs to SSIDs) and the last 30 minutes of events, and runs rule-based detectors:
+
+| Detector | Fires when | Severity |
+|---|---|---|
+| D1 | a device is offline longer than `DET_OFFLINE_MINUTES` | Major |
+| D1b | an AP rebooted (uptime went down) | Minor |
+| D2 | a device's IP changed (cable, port or DHCP lease) | Minor |
+| D3 | an authentication server (e.g. `sys_central_nac`) is down > 1 min / flapped | Major / Minor |
+| D4 | auth failures per SSID ≥ `DET_AUTH_FAIL_MIN` in 10 min (with 2 weeks of baseline: also ≥ 3× usual) | Major |
+| D5 | DHCP timeouts from ≥ `DET_DHCP_TIMEOUT_MIN` clients, or one client ≥ 3 times, in 15 min | Minor |
+| D6 | onboarding failures ≥ `DET_ONBOARD_FAIL_PCT`% of ≥ `DET_ONBOARD_MIN_ATTEMPTS` attempts in 15 min | Major |
+| D7 | ≥ `DET_POOR_SNR_CLIENTS` clients with poor SNR on one AP in 15 min | Minor |
+| D8 | client count ≥ `DET_CLIENT_DROP_PCT`% below the baseline for the same hour of the week | Major |
+| D9 | a device's configuration changed (`configLastModifiedAt`), used for correlation | Info |
+
+PMKID retries after a role change and clients walking away are not counted as failures.
+
+One problem is one **finding** (deduplicated per detector, site and object). It recovers after
+`PROACTIVE_RECOVER_SWEEPS` quiet sweeps; a symptom returning within `PROACTIVE_COOLDOWN_MINUTES` reopens the same
+finding without a new message. With `PROACTIVE_AI=1` and the AI agent enabled, Minor+ findings are investigated.
+Each finding has 👍 / 👎 feedback buttons to measure usefulness.
+
+- `PROACTIVE_MODE=shadow`: findings on the **Findings** page only.
+- `PROACTIVE_MODE=active`: findings at or above `PROACTIVE_MIN_SEVERITY` and their recoveries are sent to all
+  recipients, plus the **daily summary**.
+
+Detection and notifications need no AI; the AI adds the investigation and fix proposals.
+
+## Fix plans
+
+While investigating a finding the agent may propose **one small config change**: update fields of a profile, or
+assign / unassign a profile, for `wlan-ssids`, `roles`, `policies`, `policy-groups`, `layer2-vlan`, `aliases`,
+`net-services`, `server-groups`, `auth-servers`. It never creates or deletes profiles and never sets passphrases or
+secrets.
+
+The proposal is validated against Central's **current** configuration and stored as a **plan**: steps, diff, and a
+rollback for each step. Nothing is written yet.
+
+To apply: open **Plans → the plan**, type its id to confirm, **Approve and apply**. Steps run in order; if one fails
+the completed steps are rolled back where possible. Every apply is recorded in the plan and in *Recent changes*.
+
+- A plan is valid for `PLAN_TTL_MINUTES`; older plans must be **rebuilt** so the diff matches the current config.
+- Applying is off until **Settings → Proactive troubleshooting → Allow applying plans to Central** is on, and needs a
+  Central API client with write rights.
+
+## Chat commands
+
+With **Chat commands** on and **Approvers** set, these commands work in a direct chat with the hub's WhatsApp gateway
+number or Telegram bot:
+
+| Command | Effect |
+|---|---|
+| `STATUS` | open findings and plans waiting |
+| `PLANS` | plans waiting for a decision, with their diff |
+| `APPROVE P-XXXXXX` | apply a plan (same checks as the dashboard; plans younger than `CHAT_APPROVE_MAX_AGE_MINUTES` only) |
+| `REJECT P-XXXXXX` | reject a plan |
+| `REBUILD P-XXXXXX` | rebuild against the current config and reply with the new plan id |
+| `HELP` | list the commands |
+
+Messages from anyone not listed get no answer. Group chats are ignored. A message sent from the gateway number to
+itself is ignored too, so approvers must use another number. The approver is recorded as `wa:<number>` or
+`tg:<chat id>`.
+
+## Daily summary
+
+In active mode, one message per day at `DIGEST_HOUR` (local `TIMEZONE`): findings of the last 24 hours, open findings,
+incidents, fix plans and offline devices. **Findings → Daily summary** shows a preview and can send it now.

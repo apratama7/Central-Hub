@@ -1,0 +1,23 @@
+# Secrets and local state: never commit
+.env
+*.env
+!.env.example
+data/
+logs/
+run/
+*.db
+*.db-wal
+*.db-shm
+
+# Python / Node
+.venv/
+__pycache__/
+*.pyc
+wa-gateway/node_modules/
+wa-gateway/auth/
+
+# OS / editor
+.DS_Store
+.claude/
+.idea/
+.vscode/

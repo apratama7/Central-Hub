@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Alerts · Central Hub{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
+{% block content %}
+<section class="stats">
+  {% for s in severities[:4] %}
+  <a class="stat sev-{{ s|lower }}" href="/?status=Active&severity={{ s }}">
+    <span class="n">{{ stats.get(s, 0) }}</span><span class="l">{{ s }} active</span>
+  </a>
+  {% endfor %}
+  <div class="stat info">
+    <span class="l">Last webhook: <b>{{ status_info.last_webhook|localtime }}</b></span>
+    <span class="l">API poll: {% if poll_on %}<b>{{ status_info.last_poll_alerts|localtime }}</b>{% else %}<i>disabled</i>{% endif %}</span>
+    {% if status_info.last_poll_error %}<span class="l err-text">⚠ {{ status_info.last_poll_error }}</span>{% endif %}
+  </div>
+</section>
+
+<form class="filters" method="get">
+  <select name="status">
+    {% for s in ["", "Active", "Cleared", "Deferred"] %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ s or "All statuses" }}</option>{% endfor %}
+  </select>
+  <select name="severity">
+    <option value="">All severities</option>
+    {% for s in severities %}<option {{ 'selected' if f.severity == s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="site">
+    <option value="">All sites</option>
+    {% for s in sites %}<option {{ 'selected' if f.site == s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="source">
+    {% for s in ["", "webhook", "poll"] %}<option value="{{ s }}" {{ 'selected' if f.source == s }}>{{ s or "All sources" }}</option>{% endfor %}
+  </select>
+  <input name="q" value="{{ f.q }}" placeholder="Search name, device, summary…">
+  <button>Filter</button>
+</form>
+
+<p class="muted">{{ total }} alert{{ "" if total == 1 else "s" }}</p>
+<table class="grid">
+  <thead><tr><th>Time</th><th>Severity</th><th>Alert</th><th>Site</th><th>Device</th><th>Status</th><th>Source</th></tr></thead>
+  <tbody>
+  {% for a in rows %}
+    <tr onclick="location='/alerts/{{ a.id }}'">
+      <td class="nowrap">{{ (a.created_at or a.first_seen)|localtime }}</td>
+      <td><span class="badge sev-{{ (a.severity or '')|lower }}">{{ a.severity or "-" }}</span></td>
+      <td><a href="/alerts/{{ a.id }}">{{ a.name }}</a><div class="sub">{{ (a.summary or "")[:140] }}</div></td>
+      <td>{{ a.site or "-" }}</td>
+      <td>{{ a.device or "-" }}</td>
+      <td>{{ a.status }}</td>
+      <td><span class="tag">{{ a.source }}</span></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">No alerts yet. Send a test webhook from Central, or enable API polling.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% set pages = ((total - 1) // page_size) + 1 %}
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a href="?status={{ f.status }}&severity={{ f.severity }}&site={{ f.site }}&source={{ f.source }}&q={{ f.q|urlencode }}&page={{ page - 1 }}">← Previous</a>{% endif %}
+  <span>Page {{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a href="?status={{ f.status }}&severity={{ f.severity }}&site={{ f.site }}&source={{ f.source }}&q={{ f.q|urlencode }}&page={{ page + 1 }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
