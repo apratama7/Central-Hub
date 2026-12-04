@@ -27,7 +27,7 @@ from . import central, chat, config, db, incidents, logging_setup, normalize, no
 
 logging_setup.setup()
 log = logging.getLogger("central-hub")
-VERSION_STR = "1.0.0"
+VERSION_STR = "1.1.0"
 
 PAGE_SIZE = 50
 SEVERITIES = ["Critical", "Major", "Minor", "Warning", "Info"]
@@ -922,13 +922,20 @@ async def webhooks_page(request: Request):
 # Notifications: recipients, rules, WhatsApp QR, test
 # ---------------------------------------------------------------------------
 
+NOTIFY_WINDOWS = [("0", "Send right away (merge only what arrives together)"), ("5", "Every 5 minutes"),
+                  ("10", "Every 10 minutes"), ("15", "Every 15 minutes"), ("30", "Every 30 minutes"),
+                  ("60", "Every hour")]
+
+
 @app.get("/notifications", response_class=HTMLResponse)
 async def notifications_page(request: Request):
     require_login(request)
     return render(
         request, "notifications.html",
         recipients=db.query("SELECT * FROM recipients ORDER BY channel, label"),
-        settings={k: db.get_setting(k) for k in ("auto_notify", "min_severity", "notify_cleared", "name_filter", "site_filter")},
+        settings={k: db.get_setting(k) for k in ("auto_notify", "min_severity", "notify_cleared", "name_filter",
+                                                 "site_filter", "notify_window_minutes", "notify_critical_instant")},
+        windows=NOTIFY_WINDOWS,
         severities=SEVERITIES,
         ready={c: notify.channel_ready(c) for c in notify.CHANNELS},
         wa_template=config.WA_CLOUD_TEMPLATE,
@@ -939,7 +946,8 @@ async def notifications_page(request: Request):
 @app.post("/notifications/rules")
 async def save_rules(request: Request, csrf: str = Form(""), auto_notify: str = Form("0"),
                      min_severity: str = Form("Major"), notify_cleared: str = Form("0"),
-                     name_filter: str = Form(""), site_filter: str = Form("")):
+                     name_filter: str = Form(""), site_filter: str = Form(""),
+                     notify_window_minutes: str = Form("5"), notify_critical_instant: str = Form("0")):
     require_login(request)
     check_csrf(request, csrf)
     db.set_setting("auto_notify", "1" if auto_notify == "1" else "0")
@@ -947,6 +955,9 @@ async def save_rules(request: Request, csrf: str = Form(""), auto_notify: str = 
     db.set_setting("notify_cleared", "1" if notify_cleared == "1" else "0")
     db.set_setting("name_filter", name_filter.strip())
     db.set_setting("site_filter", site_filter.strip())
+    if notify_window_minutes in dict(NOTIFY_WINDOWS):
+        db.set_setting("notify_window_minutes", notify_window_minutes)
+    db.set_setting("notify_critical_instant", "1" if notify_critical_instant == "1" else "0")
     flash(request, "Notification rules saved")
     return RedirectResponse("/notifications", status_code=303)
 

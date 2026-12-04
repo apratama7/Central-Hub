@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import agent, central, config, db, detectors, notify, plans
+from . import agent, central, config, db, detectors, licensing, notify, plans
 
 log = logging.getLogger("central-hub.sweep")
 FMT = "%Y-%m-%dT%H:%M:%SZ"
@@ -119,8 +119,13 @@ async def collect_and_detect(client: central.CentralClient, now: datetime) -> li
         clients = []
     bmap = await asyncio.to_thread(_bssid_map, clients)
 
+    try:
+        await licensing.refresh(client)
+    except central.CentralError as e:  # license info is a nice-to-have
+        log.warning("device inventory (licenses) failed: %s", e)
+    lic = await asyncio.to_thread(licensing.all_states)
     prev = {r["serial"]: r for r in db.query("SELECT * FROM device_state")}
-    sig_dev, state = detectors.device_signals(devices, prev, now)
+    sig_dev, state = detectors.device_signals(devices, prev, now, lic)
     await asyncio.to_thread(_save_state, state)
 
     events = await asyncio.to_thread(load_events, now)
@@ -279,6 +284,31 @@ def format_finding(f: dict) -> str:
     return "\n".join(lines).strip() + link(f["id"])
 
 
+DETECTOR_LABEL = {
+    "D1": "Device offline", "D1b": "Device rebooted", "D2": "Device IP changed", "D3": "Auth server problem",
+    "D4": "Authentication failures", "D5": "DHCP timeouts", "D6": "Onboarding failures",
+    "D7": "Poor client signal", "D8": "Client count drop", "D9": "Config change",
+}
+
+
+def short_line(f: dict) -> str:
+    """One line for a finding inside a consolidated message."""
+    m = json.loads(f.get("metrics") or "{}")
+    site, obj, det = f.get("site") or "-", f.get("object") or "-", f.get("detector")
+    if det == "D1":
+        tag = licensing.short_tag({"state": m.get("license")})
+        return f"{obj} ({site}{', ' + tag.upper() if tag else ''})"
+    if det == "D6" and "pct" in m:
+        return f"{site} {m['pct']}% ({m.get('failures')}/{m.get('attempts')})"
+    if det == "D8" and "drop_pct" in m:
+        return f"{site} -{m['drop_pct']}%"
+    if det == "D4":
+        return f"{obj} @ {site} ({m.get('failures', '?')} failures)"
+    if det == "D5":
+        return f"{site} ({m.get('clients', '?')} clients)"
+    return f"{obj} ({site})"
+
+
 def send_due(now: datetime) -> int:
     """Send findings marked 'due' once their analysis finished (or timed out)."""
     sent = 0
@@ -291,15 +321,19 @@ def send_due(now: datetime) -> int:
         if f["analysis_state"] in ("pending", "running") and age < wait:
             continue
         prefix = "⬆️ ESCALATED\n" if f["notified_at"] else ""
-        notify.broadcast(prefix + format_finding(f))
+        notify.enqueue("finding", f"finding|{f['detector']}", DETECTOR_LABEL.get(f["detector"], f["detector"]),
+                       ("⬆️ " if prefix else "") + short_line(f), prefix + format_finding(f), f["severity"], f.get("site"))
         db.execute("UPDATE findings SET notify_state = 'sent', notified_at = ? WHERE id = ?", (_iso(now), f["id"]))
         sent += 1
     for f in db.query("SELECT * FROM findings WHERE status = 'recovered' AND notified_at IS NOT NULL "
                       "AND recovered_notified = 0"):
         db.execute("UPDATE findings SET recovered_notified = 1 WHERE id = ?", (f["id"],))
         if config.PROACTIVE_MODE == "active":
-            notify.broadcast(f"✅ RECOVERED | {f['title']}\nSite: {f.get('site') or '-'}\n"
-                             f"No longer seen since {notify.local_time(f['recovered_at'])}." + link(f["id"]))
+            notify.enqueue("recovered", f"recovered|{f['detector']}",
+                           "Recovered: " + DETECTOR_LABEL.get(f["detector"], f["detector"]), short_line(f),
+                           f"✅ RECOVERED | {f['title']}\nSite: {f.get('site') or '-'}\n"
+                           f"No longer seen since {notify.local_time(f['recovered_at'])}." + link(f["id"]),
+                           f["severity"], f.get("site"))
     return sent
 
 
@@ -323,7 +357,8 @@ def build_digest(now: datetime) -> str:
     inc_open = db.one("SELECT COUNT(*) n FROM incidents WHERE status = 'open'")["n"]
     pl = {r["status"]: r["n"] for r in db.query(
         "SELECT status, COUNT(*) n FROM plans WHERE created_at >= ? OR status = 'proposed' GROUP BY status", (since,))}
-    offline = db.query("SELECT name, site, offline_since FROM device_state WHERE status = 'OFFLINE' ORDER BY offline_since")
+    offline = db.query("SELECT serial, name, site, offline_since FROM device_state WHERE status = 'OFFLINE' "
+                       "ORDER BY offline_since")
     lines = [f"☀️ Central Hub daily summary, {local:%d %b %Y}", "",
              f"Findings (24 h): {sum(by_sev.values())} new"
              + (" (" + ", ".join(f"{k} {v}" for k, v in sorted(by_sev.items(), key=lambda kv: -SEV_RANK.get(kv[0], 0)))
@@ -335,7 +370,15 @@ def build_digest(now: datetime) -> str:
     if pl:
         lines.append("Fix plans: " + ", ".join(f"{v} {k}" for k, v in pl.items()))
     if offline:
-        lines.append("Offline now: " + ", ".join(f"{d['name']} ({d['site']})" for d in offline[:8]))
+        def _off(d: dict) -> str:
+            tag = licensing.short_tag(licensing.info(d["serial"]))
+            return f"{d['name']} ({d['site']}{', ' + tag if tag else ''})"
+
+        lines.append(f"Offline now ({len(offline)}): " + ", ".join(_off(d) for d in offline[:8])
+                     + (" …" if len(offline) > 8 else ""))
+        n_lic = sum(1 for d in offline if licensing.short_tag(licensing.info(d["serial"])))
+        if n_lic:
+            lines.append(f"  of which {n_lic} without a valid license (licensing, not downtime)")
     else:
         lines.append("All devices online.")
     if config.PUBLIC_BASE_URL:

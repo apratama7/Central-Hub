@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (2026-12-04)
+
+- Consolidated notifications: alerts, findings and incidents go to an outbox and are sent as one message per window
+  (default 5 min, set in Notifications). The same issue at many sites is one entry listing the sites. Critical can
+  still go out right away. Replaces `NOTIFY_DIGEST_THRESHOLD`.
+- License check for offline devices: the device inventory is read every `LICENSE_REFRESH_MINUTES`; D1 findings,
+  device-down alerts and the daily summary say whether a device is unlicensed / expired or really down.
+
 ## 1.0.0 (2026-12-04)
 
 First public release.

@@ -82,9 +82,12 @@ def _ssid(e: dict, bssid_map: dict[str, str]) -> str:
 # Device-state detectors (D1 offline, D1b reboot, D2 IP change, D9 config change)
 # ---------------------------------------------------------------------------
 
-def device_signals(devices: list[dict], prev: dict[str, dict], now: datetime) -> tuple[list[dict], dict[str, dict]]:
+def device_signals(devices: list[dict], prev: dict[str, dict], now: datetime,
+                   licenses: dict[str, dict] | None = None) -> tuple[list[dict], dict[str, dict]]:
     """devices: current rows from network-monitoring/v1/devices. prev: serial -> device_state row.
-    Returns (signals, new_state)."""
+    licenses: serial -> licensing state (optional). Returns (signals, new_state)."""
+    from . import licensing
+
     out, state = [], {}
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     for d in devices:
@@ -109,10 +112,14 @@ def device_signals(devices: list[dict], prev: dict[str, dict], now: datetime) ->
             since = datetime.fromisoformat(offline_since.replace("Z", "+00:00"))
             mins = (now - since).total_seconds() / 60
             if mins >= config.DET_OFFLINE_MINUTES:
-                out.append(_sig("D1", name, site, sid, "Major", f"{name} offline",
-                                f"{kind} {name} ({serial}) has been offline for {int(mins)} min.",
-                                [f"status OFFLINE since {_hm(since)}", f"last IP {p.get('ipv4') or d.get('ipv4') or '-'}"],
-                                offline_minutes=int(mins), serial=serial))
+                lic = (licenses or {}).get(serial) or {"state": "unknown"}
+                tag = licensing.short_tag(lic)
+                out.append(_sig("D1", name, site, sid, "Major", f"{name} offline" + (f" ({tag})" if tag else ""),
+                                f"{kind} {name} ({serial}) has been offline for {int(mins)} min. "
+                                + licensing.offline_verdict(lic),
+                                [f"status OFFLINE since {_hm(since)}", f"last IP {p.get('ipv4') or d.get('ipv4') or '-'}",
+                                 licensing.evidence_line(lic)],
+                                offline_minutes=int(mins), serial=serial, license=lic.get("state")))
         if not p or status != "ONLINE":
             continue
         # D1b: reboot while we were watching (uptime went down)

@@ -68,8 +68,7 @@ After editing `.env`, run `./run.sh restart`. Settings changed in the dashboard 
 | `WA_GATEWAY_URL` | `http://127.0.0.1:3100` | WhatsApp QR gateway. Empty disables it. |
 | `WA_GATEWAY_TOKEN` | generated | Shared token between the hub and the gateway (≥ 16 characters). |
 | `DEFAULT_COUNTRY_CODE` | `62` | Added to WhatsApp numbers written with a leading 0. |
-| `NOTIFY_FLUSH_SECONDS` | `20` | Alerts are batched for this long. |
-| `NOTIFY_DIGEST_THRESHOLD` | `5` | More alerts than this in one batch are sent as one digest. |
+| `NOTIFY_FLUSH_SECONDS` | `20` | How often the outbox is checked. The consolidation window is set in the dashboard (Notifications, default 5 min). |
 
 Recipients and auto-notify rules are managed on the Notifications page (stored in the database).
 
@@ -101,6 +100,7 @@ Recipients and auto-notify rules are managed on the Notifications page (stored i
 | `PROACTIVE_COOLDOWN_MINUTES` | `30` | A symptom returning within this time reopens the same finding without a new message. |
 | `PROACTIVE_RECOVER_SWEEPS` | `2` | Quiet sweeps before a finding counts as recovered. |
 | `DET_OFFLINE_MINUTES` | `2` | D1: device offline longer than this. |
+| `LICENSE_REFRESH_MINUTES` | `30` | How often the device inventory is read for the subscription (license) check of offline devices. |
 | `DET_AUTH_FAIL_MIN` | `5` | D4: auth failures per SSID in 10 minutes. |
 | `DET_DHCP_TIMEOUT_MIN` | `3` | D5: clients with DHCP timeouts in 15 minutes. |
 | `DET_ONBOARD_FAIL_PCT` / `DET_ONBOARD_MIN_ATTEMPTS` | `20` / `10` | D6: onboarding failure rate and minimum attempts in 15 minutes. |

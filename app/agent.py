@@ -13,7 +13,7 @@ from typing import Any
 
 import anthropic
 
-from . import central, config, db
+from . import central, config, db, licensing
 
 log = logging.getLogger("central-hub.agent")
 
@@ -94,7 +94,9 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_device",
         "description": "Details of one device by serial number: status, uplink, ports/radios, firmware, "
-                       "uptime, last seen. Works for access points, switches and gateways.",
+                       "uptime, last seen, and its subscription (license) state. Works for access points, "
+                       "switches and gateways. An offline device with license 'unlicensed' or 'expired' is a "
+                       "licensing problem, not a network outage.",
         "input_schema": {
             "type": "object",
             "properties": {"serial": {"type": "string", "description": "Device serial number"}},
@@ -208,11 +210,16 @@ class Tools:
         if not serial.isalnum() or len(serial) > 32:
             raise AgentError("serial must be alphanumeric")
         errors = []
+        lic = licensing.info(serial)
         for path in ("aps", "switches", "gateways"):
             try:
-                return {"type": path, "device": await c.get(f"network-monitoring/v1/{path}/{serial}")}
+                return {"type": path, "device": await c.get(f"network-monitoring/v1/{path}/{serial}"),
+                        "license": lic}
             except central.CentralError as e:
                 errors.append(f"{path}: {str(e)[:80]}")
+        if lic["state"] != "unknown":
+            return {"type": "inventory only", "device": None, "license": lic,
+                    "note": "not in monitoring; " + licensing.offline_verdict(lic)}
         raise AgentError("device not found: " + "; ".join(errors))
 
     async def get_events(self, minutes: int, context_type: str, identifier: str, search: str) -> Any:

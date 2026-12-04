@@ -201,12 +201,40 @@ CREATE TABLE IF NOT EXISTS device_state (
     offline_since TEXT,
     updated_at  TEXT
 );
+
+-- Subscription (license) per device, from Central's device inventory
+CREATE TABLE IF NOT EXISTS device_license (
+    serial      TEXT PRIMARY KEY,
+    name        TEXT,
+    mac         TEXT,
+    tier        TEXT,
+    has_key     INTEGER NOT NULL DEFAULT 0,
+    expires_at  TEXT,
+    updated_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_device_license_name ON device_license(name);
+
+-- Pending notifications, sent as one consolidated message per window
+CREATE TABLE IF NOT EXISTS outbox (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at  TEXT NOT NULL,
+    kind        TEXT NOT NULL,          -- alert | finding | incident | recovered
+    grp         TEXT NOT NULL,          -- items with the same grp are listed together
+    label       TEXT NOT NULL,          -- heading of the group
+    severity    TEXT,
+    site        TEXT,
+    line        TEXT NOT NULL,          -- short line inside the group
+    full_text   TEXT NOT NULL,          -- complete message when it is sent alone
+    alert_id    INTEGER
+);
 """
 
 DEFAULT_SETTINGS = {
     "auto_notify": "0",
     "min_severity": "Major",
     "notify_cleared": "0",
+    "notify_window_minutes": "5",
+    "notify_critical_instant": "1",
     "name_filter": "",
     "site_filter": "",
     "last_poll_alerts": "",
@@ -253,6 +281,12 @@ def execute(sql: str, params: tuple | list = ()) -> int:
         cur = conn().execute(sql, params)
         conn().commit()
         return cur.lastrowid or 0
+
+
+def executemany(sql: str, rows: list[tuple]) -> None:
+    with _lock:
+        conn().executemany(sql, rows)
+        conn().commit()
 
 
 # --- settings ---

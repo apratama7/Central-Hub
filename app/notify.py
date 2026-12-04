@@ -1,11 +1,10 @@
-"""Telegram / WhatsApp notifications, auto-notify rules and debounce (alert storm protection)."""
+"""Telegram / WhatsApp notifications, auto-notify rules and the consolidated outbox."""
 
 from __future__ import annotations
 
 import logging
 import re
-import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -22,8 +21,6 @@ CHANNELS = {
 }
 SEV_ICON = {"Critical": "🔴", "Major": "🟠", "Minor": "🟡", "Warning": "🟡"}
 
-_queue: list[tuple[int, dict[str, Any], str]] = []
-_qlock = threading.Lock()
 _http = httpx.Client(timeout=httpx.Timeout(20, connect=10))
 
 
@@ -189,7 +186,7 @@ def telegram_updates() -> list[dict[str, str]]:
 
 
 # ---------------------------------------------------------------------------
-# Auto-notify rules + debounce
+# Auto-notify rules
 # ---------------------------------------------------------------------------
 
 def _matches_rules(a: dict[str, Any]) -> bool:
@@ -205,6 +202,8 @@ def _matches_rules(a: dict[str, Any]) -> bool:
 
 def on_alert(alert_id: int, a: dict[str, Any], change: str) -> None:
     """Called for every stored alert (webhook or poll)."""
+    from . import licensing
+
     if db.get_setting("auto_notify") != "1":
         return
     if config.agent_enabled() and config.AGENT_MODE == "active":
@@ -212,19 +211,118 @@ def on_alert(alert_id: int, a: dict[str, Any], change: str) -> None:
     is_new_active = change == "new" and a.get("status") == "Active"
     is_cleared = (change == "status_changed" and a.get("status") == "Cleared"
                   and db.get_setting("notify_cleared") == "1")
-    if (is_new_active or is_cleared) and _matches_rules(a):
-        with _qlock:
-            _queue.append((alert_id, a, change))
-
-
-def flush() -> None:
-    with _qlock:
-        items = _queue[:]
-        _queue.clear()
-    if not items:
+    if not (is_new_active or is_cleared) or not _matches_rules(a):
         return
-    if len(items) > config.NOTIFY_DIGEST_THRESHOLD:
-        broadcast(format_digest(items))
+    line = f"{a.get('device') or '-'} ({a.get('site') or '-'})"
+    full = format_alert(alert_id, a, change)
+    if is_new_active and licensing.is_down_alert(a):
+        lic = licensing.info(name=a.get("device"))
+        if lic["state"] != "unknown":
+            full += "\n\n" + licensing.offline_verdict(lic)
+            tag = licensing.short_tag(lic)
+            line += f" - {tag}" if tag else ""
+    if is_cleared:
+        enqueue("recovered", "cleared|" + (a.get("name") or ""), f"Cleared: {a.get('name')}", line, full,
+                a.get("severity"), a.get("site"), alert_id)
     else:
-        for alert_id, a, change in items:
-            broadcast(format_alert(alert_id, a, change), alert_id)
+        enqueue("alert", "alert|" + (a.get("name") or ""), a.get("name") or "Alert", line, full,
+                a.get("severity"), a.get("site"), alert_id)
+
+
+# ---------------------------------------------------------------------------
+# Outbox: everything that should be notified is queued here and sent as ONE consolidated message per
+# window ("notify_window_minutes"). Items of the same kind (same alert name, same detector) are listed
+# together, so "auth failures at 10 sites" is one entry with 10 sites, not 10 messages.
+# ---------------------------------------------------------------------------
+
+MAX_GROUPS = 12
+MAX_LINES = 5
+
+
+def enqueue(kind: str, grp: str, label: str, line: str, full_text: str, severity: str | None = None,
+            site: str | None = None, alert_id: int | None = None) -> None:
+    db.execute("INSERT INTO outbox(created_at, kind, grp, label, severity, site, line, full_text, alert_id) "
+               "VALUES (?,?,?,?,?,?,?,?,?)",
+               (db.now_iso(), kind, grp, label, severity, site, line, full_text, alert_id))
+
+
+def window_minutes() -> int:
+    try:
+        return max(0, min(int(db.get_setting("notify_window_minutes") or 0), 240))
+    except ValueError:
+        return 5
+
+
+def _rank(sev: str | None) -> int:
+    return db.SEVERITY_ORDER.get((sev or "").lower(), 0)
+
+
+def _parse(ts: str) -> datetime:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+
+def _hm(ts: str | datetime) -> str:
+    dt = _parse(ts) if isinstance(ts, str) else ts
+    return dt.astimezone(ZoneInfo(config.TIMEZONE)).strftime("%H:%M")
+
+
+def format_summary(items: list[dict[str, Any]], now: datetime) -> str:
+    """One message for many queued items, grouped by kind."""
+    new = [i for i in items if i["kind"] != "recovered"]
+    rec = [i for i in items if i["kind"] == "recovered"]
+    groups: dict[str, list[dict]] = {}
+    for i in new:
+        groups.setdefault(i["grp"], []).append(i)
+    ordered = sorted(groups.values(), key=lambda g: (-max(_rank(i["severity"]) for i in g), -len(g), g[0]["label"]))
+    t0 = min(i["created_at"] for i in items)
+    head = f"📋 Central Hub | {len(new)} new" + (f", {len(rec)} recovered" if rec else "")
+    lines = [f"{head} ({_hm(t0)}-{_hm(now)} {now.astimezone(ZoneInfo(config.TIMEZONE)).tzname() or ''})".strip()]
+    for g in ordered[:MAX_GROUPS]:
+        sev = max((i["severity"] for i in g), key=_rank) or "-"
+        sites = sorted({i["site"] for i in g if i["site"]})
+        where = f"{len(sites)} sites" if len(sites) > 1 else (sites[0] if sites else "")
+        lines += ["", f"{SEV_ICON.get(sev, '🔵')} {g[0]['label']}" + (f" x{len(g)}" if len(g) > 1 else "")
+                  + (f" | {where}" if where else "")]
+        lines += [f"  • {i['line']}" for i in g[:MAX_LINES]]
+        if len(g) > MAX_LINES:
+            lines.append(f"  + {len(g) - MAX_LINES} more")
+    if len(ordered) > MAX_GROUPS:
+        lines += ["", f"+ {len(ordered) - MAX_GROUPS} more groups ({sum(len(g) for g in ordered[MAX_GROUPS:])} items)"]
+    if rec:
+        lines += ["", f"✅ Recovered ({len(rec)})"] + [f"  • {i['label'].removeprefix('Cleared: ')}: {i['line']}"
+                                                     for i in rec[:MAX_LINES]]
+        if len(rec) > MAX_LINES:
+            lines.append(f"  + {len(rec) - MAX_LINES} more")
+    if config.PUBLIC_BASE_URL:
+        lines += ["", f"Details: {config.PUBLIC_BASE_URL}/"]
+    return "\n".join(lines)
+
+
+def _send_batch(items: list[dict[str, Any]], now: datetime) -> None:
+    if len(items) == 1:
+        broadcast(items[0]["full_text"], items[0]["alert_id"])
+    else:
+        broadcast(format_summary(items, now))
+
+
+def flush(now: datetime | None = None) -> int:
+    """Send what is due. Returns the number of queued items that were sent."""
+    rows = db.query("SELECT * FROM outbox ORDER BY id")
+    if not rows:
+        return 0
+    now = now or datetime.now(timezone.utc)
+    win = window_minutes()
+    crit_now = db.get_setting("notify_critical_instant") == "1"
+    critical = [r for r in rows if r["kind"] != "recovered" and (r["severity"] or "").lower() == "critical"]
+    waiting = [r for r in rows if r not in critical] if crit_now else rows
+    due: list[dict[str, Any]] = []
+    if win == 0 or (waiting and (now - _parse(waiting[0]["created_at"])).total_seconds() >= win * 60):
+        due = rows  # the window is over: everything goes out in one message
+    elif crit_now and critical:
+        due = critical  # critical items do not wait for the window
+    if not due:
+        return 0
+    ids = [r["id"] for r in due]
+    db.execute(f"DELETE FROM outbox WHERE id IN ({','.join('?' * len(ids))})", ids)
+    _send_batch(due, now)
+    return len(due)

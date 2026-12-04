@@ -46,9 +46,40 @@ code from the phone (*Linked devices → Link a device*).
 | Minimum severity | Default Major. |
 | Name filter / site filter | Only alerts whose name / site contains one of the comma separated terms. |
 | Also when cleared | Send a message when an alert clears. |
+| Consolidate notifications | Window for the consolidated message: right away, or every 5 (default), 10, 15, 30 or 60 minutes. |
+| Send Critical right away | Critical items do not wait for the window (default on). |
 
-Alerts are collected for `NOTIFY_FLUSH_SECONDS`; more than `NOTIFY_DIGEST_THRESHOLD` in one batch become one digest
-message, which protects against alert storms. With `AGENT_MODE=active`, one message per incident replaces per-alert
-messages. Findings (proactive mode) and the daily summary go to all enabled recipients.
+## Consolidated messages
+
+Alerts, findings (proactive mode) and incidents (`AGENT_MODE=active`) are not sent one by one. They go to an outbox
+and, once the window is over, **one message** goes out:
+
+```
+📋 Central Hub | 9 new, 1 recovered (14:00-14:05 WIB)
+
+🟠 Onboarding failures x6 | 6 sites
+  • SITE-A 88% (22/25)
+  • SITE-B 73% (11/15)
+  • SITE-C 57% (8/14)
+  • SITE-D 53% (8/15)
+  • SITE-E 50% (5/10)
+  + 1 more
+🟠 Device offline x3 | 2 sites
+  • AP-01-07 (SITE-F, NO LICENSE)
+  • AP-02-03 (SITE-F)
+  • AP-04-04 (SITE-G)
+
+✅ Recovered (1)
+  • Onboarding failures: SITE-H 40% (4/10)
+
+Details: https://hub.example.com/
+```
+
+- Items of the same kind (same alert name, same detector) are one entry listing every site, so an issue at 10 sites
+  is one entry, not 10 messages.
+- Groups are ordered by severity, then by size; up to 12 groups with 5 lines each, the rest is counted.
+- A window with a single item sends that item with its full detail (AI analysis, evidence, link).
+- The outbox is stored in the database, so a restart does not lose queued items.
+- The daily summary and chat command replies are not consolidated.
 
 The **delivery log** on the Notifications page shows every message, its channel, target and result.

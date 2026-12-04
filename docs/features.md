@@ -32,7 +32,7 @@ client list (to map BSSIDs to SSIDs) and the last 30 minutes of events, and runs
 
 | Detector | Fires when | Severity |
 |---|---|---|
-| D1 | a device is offline longer than `DET_OFFLINE_MINUTES` | Major |
+| D1 | a device is offline longer than `DET_OFFLINE_MINUTES`; the license is checked (see below) | Major |
 | D1b | an AP rebooted (uptime went down) | Minor |
 | D2 | a device's IP changed (cable, port or DHCP lease) | Minor |
 | D3 | an authentication server (e.g. `sys_central_nac`) is down > 1 min / flapped | Major / Minor |
@@ -55,6 +55,22 @@ Each finding has 👍 / 👎 feedback buttons to measure usefulness.
   recipients, plus the **daily summary**.
 
 Detection and notifications need no AI; the AI adds the investigation and fix proposals.
+
+
+### Offline because of the license?
+
+The sweep reads Central's device inventory (`network-monitoring/v1/device-inventory`, every
+`LICENSE_REFRESH_MINUTES`). For every offline device (D1 finding, "down/disconnected/offline" alerts, daily summary)
+the message says which case it is:
+
+| Inventory shows | Message |
+|---|---|
+| a subscription tier or key | "License is fine (ADVANCED_AP), so this is real downtime." |
+| no tier and no key | title gets "(no license)": "Cause is most likely licensing … assign one in GreenLake" |
+| an expiry date in the past | title gets "(license expired)" |
+| device not in the inventory / no API access | "License status unknown" |
+
+The AI agent sees the same license state in its `get_device` tool.
 
 ## Fix plans
 

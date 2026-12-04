@@ -27,7 +27,11 @@
       <label>Only these sites (comma-separated, empty = all)
         <input name="site_filter" value="{{ settings.site_filter }}" placeholder="HQ, Branch-1">
       </label>
-      <p class="muted">Alerts arriving close together are batched every few seconds. During an alert storm, a single summary message is sent instead of dozens.</p>
+      <label>Consolidate notifications
+        <select name="notify_window_minutes">{% for v, t in windows %}<option value="{{ v }}" {{ 'selected' if settings.notify_window_minutes == v }}>{{ t }}</option>{% endfor %}</select>
+      </label>
+      <label class="check"><input type="checkbox" name="notify_critical_instant" value="1" {{ 'checked' if settings.notify_critical_instant == '1' }}> Send Critical right away (do not wait for the window)</label>
+      <p class="muted">Alerts, findings and incidents are collected and sent as <b>one message per window</b>. Items of the same kind are merged: auth failures at 10 sites become one entry listing the 10 sites. A single item is sent with its full detail. These rules also apply to findings and incidents; the minimum severity and filters apply to alerts.</p>
       <button class="primary">Save rules</button>
     </form>
   </section>

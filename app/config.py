@@ -92,8 +92,7 @@ POLL_EVENTS_PER_SITE = _int("POLL_EVENTS_PER_SITE", 100)
 RETENTION_DAYS = _int("RETENTION_DAYS", 30)
 
 # --- Notifikasi ---
-NOTIFY_FLUSH_SECONDS = _int("NOTIFY_FLUSH_SECONDS", 20)   # debounce window
-NOTIFY_DIGEST_THRESHOLD = _int("NOTIFY_DIGEST_THRESHOLD", 5)  # more than N alerts -> one digest message
+NOTIFY_FLUSH_SECONDS = _int("NOTIFY_FLUSH_SECONDS", 20)   # how often the notification outbox is checked
 
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_API_BASE = os.environ.get("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
@@ -136,6 +135,7 @@ PROACTIVE_MIN_SEVERITY = os.environ.get("PROACTIVE_MIN_SEVERITY", "Major")  # no
 PROACTIVE_COOLDOWN_MINUTES = _int("PROACTIVE_COOLDOWN_MINUTES", 30)
 PROACTIVE_RECOVER_SWEEPS = _int("PROACTIVE_RECOVER_SWEEPS", 2)   # quiet sweeps before "recovered"
 DET_OFFLINE_MINUTES = _int("DET_OFFLINE_MINUTES", 2)
+LICENSE_REFRESH_MINUTES = _int("LICENSE_REFRESH_MINUTES", 30)  # device inventory (subscription) reload
 DET_AUTH_FAIL_MIN = _int("DET_AUTH_FAIL_MIN", 5)                 # per 10 min
 DET_DHCP_TIMEOUT_MIN = _int("DET_DHCP_TIMEOUT_MIN", 3)           # clients per 15 min
 DET_ONBOARD_FAIL_PCT = _int("DET_ONBOARD_FAIL_PCT", 20)

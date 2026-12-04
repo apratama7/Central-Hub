@@ -130,8 +130,15 @@ def _with_link(text: str, inc_id: int) -> str:
     return text.strip()
 
 
-def _send_incident(inc_id: int, text: str) -> None:
-    notify.broadcast(_with_link(text, inc_id))
+def _send_incident(inc_id: int, text: str, title: str | None, severity: str | None, site: str | None,
+                   kind: str = "incident", update: bool = False) -> None:
+    line = ("🔄 " if update else "") + f"{title or 'Incident'} ({site or '-'})"
+    if kind == "recovered":
+        notify.enqueue("recovered", "incident-resolved", "Incident resolved", line, _with_link(text, inc_id),
+                       severity, site)
+    else:
+        notify.enqueue("incident", "incident|" + (severity or ""), "Incidents", line, _with_link(text, inc_id),
+                       severity, site)
     db.execute("UPDATE incidents SET notified_at = ? WHERE id = ?", (db.now_iso(), inc_id))
 
 
@@ -140,7 +147,8 @@ def _send_resolved_updates() -> None:
         db.execute("UPDATE incidents SET resolved_notified = 1 WHERE id = ?", (inc["id"],))
         if active_mode() and inc["notified_at"] and db.get_setting("notify_cleared") == "1":
             _send_incident(inc["id"], f"✅ RESOLVED | {inc['title'] or 'Incident'}\n"
-                                      f"Site: {inc['site'] or '-'}\nAll alerts in this incident have cleared.")
+                                      f"Site: {inc['site'] or '-'}\nAll alerts in this incident have cleared.",
+                           inc["title"], inc["severity"], inc["site"], kind="recovered")
 
 
 # ---------------------------------------------------------------------------
@@ -180,7 +188,8 @@ async def process(inc_id: int, client: central.CentralClient | None, force: bool
         log.info("incident #%s analysed in %sms (%s tool calls)", inc_id, out["duration_ms"], len(out["tool_log"]))
         if active_mode() and _rules_match(inc, alerts):
             prefix = "🔄 UPDATE\n" if is_update else ""
-            _send_incident(inc_id, prefix + a["message"])
+            _send_incident(inc_id, prefix + a["message"], a["title"], a["severity"], inc["site"],
+                           update=is_update)
     except agent.AgentError as e:
         err = str(e)
         db.execute(
@@ -191,7 +200,8 @@ async def process(inc_id: int, client: central.CentralClient | None, force: bool
              db.now_iso(), inc_id))
         log.warning("incident #%s analysis failed: %s", inc_id, err)
         if active_mode() and _rules_match(inc, alerts) and not is_update:
-            _send_incident(inc_id, _fallback_message(inc, alerts, err))
+            _send_incident(inc_id, _fallback_message(inc, alerts, err), inc["title"] or alerts[0].get("name"),
+                           inc["severity"] or alerts[0].get("severity"), inc["site"])
 
 
 async def loop(stop: asyncio.Event) -> None:
