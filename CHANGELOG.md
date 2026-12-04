@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3 (2026-12-04)
+
+- STATUS "usual level" ignores hours with far fewer stored events than now (before polling ran fully), which still
+  inflated the comparison.
+
 ## 1.2.2 (2026-12-04)
 
 - STATUS "usual level" only counts hours that actually have stored events, so a hub that started polling recently

@@ -77,22 +77,31 @@ def _group_key(e: dict) -> tuple[str, str] | None:
     return kind, ((e.get("reason") or "").strip() or CLIENT_KINDS[kind])[:60]
 
 
-def history_rates(now: datetime, minutes: int, site_filter: str | None = None) -> tuple[dict[tuple, float], float]:
+def history_rates(now: datetime, minutes: int, site_filter: str | None = None,
+                  current_total: int = 0) -> tuple[dict[tuple, float], float]:
     """Usual events per hour for each (kind, reason), from the 24 h before the report window.
-    Returns (rates, hours of history available)."""
+
+    Only hours with a comparable event volume count (at least a quarter of the current window's events per hour):
+    hours from before polling ran fully, or with only a few stray events, would make everything look "up".
+    Returns (rates, hours of history used)."""
     end = now - timedelta(minutes=minutes)
-    counts: Counter = Counter()
-    covered: set[str] = set()   # hours that actually have events (polling may have started recently)
+    per_hour: dict[str, Counter] = defaultdict(Counter)
+    volume: Counter = Counter()
     for e in sweep.load_events(end, 24 * 60):
-        covered.add(e["time"].strftime("%Y%m%d%H"))
+        h = e["time"].strftime("%Y%m%d%H")
+        volume[h] += 1
         if _match(e.get("site"), site_filter):
             k = _group_key(e)
             if k:
-                counts[k] += 1
-    hours = float(len(covered))
-    if hours < 3:
-        return {}, hours
-    return {k: v / hours for k, v in counts.items()}, hours
+                per_hour[h][k] += 1
+    floor = current_total * 60 / max(minutes, 1) / 4
+    good = [h for h, n in volume.items() if n >= floor]
+    if len(good) < 3:
+        return {}, float(len(good))
+    counts: Counter = Counter()
+    for h in good:
+        counts.update(per_hour[h])
+    return {k: v / len(good) for k, v in counts.items()}, float(len(good))
 
 
 def client_issues(events: list[dict], rates: dict[tuple, float] | None = None, hist_hours: float = 0,
@@ -248,9 +257,10 @@ def build_status(now: datetime | None = None, site_filter: str | None = None, mi
     local = now.astimezone(ZoneInfo(config.TIMEZONE))
     n_lines = 8 if site_filter else 5
 
-    events = [e for e in sweep.load_events(now, minutes) if _match(e.get("site"), site_filter)]
+    all_events = sweep.load_events(now, minutes)
+    events = [e for e in all_events if _match(e.get("site"), site_filter)]
     off = offline_devices(site_filter)
-    rates, hist_hours = history_rates(now, minutes, site_filter)
+    rates, hist_hours = history_rates(now, minutes, site_filter, len(all_events))
     issues = client_issues(events, rates, hist_hours, minutes)
     by_site = site_findings(now, site_filter)
     actions = correlate(off, issues, by_site)
