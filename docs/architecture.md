@@ -38,6 +38,7 @@
 | `detectors.py` | Rule-based detectors D1–D9 (pure functions) |
 | `sweep.py` | Proactive sweep: signals, findings lifecycle, baselines, finding messages, daily summary |
 | `plans.py` | Fix plans: build against current config, diff, approve/apply with rollback |
+| `report.py` | Rule-based STATUS report: offline/license, client issues, recurring issues, correlation |
 | `chat.py` | Chat commands over the WhatsApp gateway inbox and Telegram |
 | `logging_setup.py` | Console + rotating log files |
 

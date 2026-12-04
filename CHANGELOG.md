@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (2026-12-04)
+
+- `STATUS` chat command is now a rule-based report (no AI): offline APs per site split into down vs license, client
+  failures grouped by reason across sites, open issues per site with recurrence, and correlated next steps
+  (site uplink, shared NAC/RADIUS cause, VLAN/DHCP, RF, few bad clients, issues starting together at many sites).
+- `STATUS <site>` for one site; `GET /api/v1/status?site=` returns the same text.
+
 ## 1.1.0 (2026-12-04)
 
 - Consolidated notifications: alerts, findings and incidents go to an outbox and are sent as one message per window

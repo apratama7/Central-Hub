@@ -27,7 +27,7 @@ from . import central, chat, config, db, incidents, logging_setup, normalize, no
 
 logging_setup.setup()
 log = logging.getLogger("central-hub")
-VERSION_STR = "1.1.0"
+VERSION_STR = "1.2.0"
 
 PAGE_SIZE = 50
 SEVERITIES = ["Critical", "Major", "Minor", "Warning", "Info"]
@@ -462,6 +462,15 @@ async def api_summary(request: Request):
     from datetime import datetime, timezone
 
     return {"text": await run_in_threadpool(sweep.build_digest, datetime.now(timezone.utc))}
+
+
+@app.get("/api/v1/status")
+async def api_status(request: Request, site: str = ""):
+    """The rule-based STATUS report (same as the chat command), optionally for one site."""
+    _api_auth(request)
+    from . import report
+
+    return {"text": await run_in_threadpool(report.build_status, None, site[:80] or None)}
 
 
 # ---------------------------------------------------------------------------

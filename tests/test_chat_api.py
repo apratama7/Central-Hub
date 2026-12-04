@@ -48,7 +48,7 @@ def test_status_plans_reject():
                "VALUES ('D1|K|ap','D1','HQ','ap','Major','AP-01 offline',?,?)", (db.now_iso(), db.now_iso()))
     pid = asyncio.run(plans.propose(FAKE, REQ, "agent", 1, "test"))
     s = ask("tg:555", "status")
-    assert "AP-01 offline" in s and "Plans waiting: 1" in s
+    assert "Open findings: 1 (Major 1)" in s and "plans waiting: 1 (send PLANS)" in s
     assert pid in ask("tg:555", "PLANS") and "mac-authentication: true -> false" in ask("tg:555", "PLANS")
     assert "rejected" in ask("tg:555", f"reject {pid.lower()}")
     assert plans.get(pid)["status"] == "rejected" and plans.get(pid)["decided_by"] == "tg:555"

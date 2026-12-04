@@ -96,7 +96,8 @@ number or Telegram bot:
 
 | Command | Effect |
 |---|---|
-| `STATUS` | open findings and plans waiting |
+| `STATUS` | status report of all sites (see below) |
+| `STATUS <site>` | the same for one site (part of the name is enough), with the offline AP names |
 | `PLANS` | plans waiting for a decision, with their diff |
 | `APPROVE P-XXXXXX` | apply a plan (same checks as the dashboard; plans younger than `CHAT_APPROVE_MAX_AGE_MINUTES` only) |
 | `REJECT P-XXXXXX` | reject a plan |
@@ -106,6 +107,37 @@ number or Telegram bot:
 Messages from anyone not listed get no answer. Group chats are ignored. A message sent from the gateway number to
 itself is ignored too, so approvers must use another number. The approver is recorded as `wa:<number>` or
 `tg:<chat id>`.
+
+### The STATUS report
+
+Rule-based, no AI: it reads the hub's own database (device state, licenses, the last 60 minutes of events,
+findings, incidents, plans) and correlates them. Sections:
+
+| Section | Content |
+|---|---|
+| Overview | open findings by severity, open incidents, plans waiting |
+| 📴 APs offline | offline APs, split into really down and license (unlicensed/expired); per site `down/total` |
+| 👥 Client issues | client failures of the last 60 min grouped by reason across sites: count, clients, top sites |
+| 🔁 Issues per site | open client-side findings per site (auth, DHCP, onboarding, signal, client drop), most persistent first, with how long open and how often they came back |
+| 🧭 Next steps | patterns turned into actions, most urgent first |
+
+Patterns it recognises:
+
+| Pattern | Reading |
+|---|---|
+| ≥ 3 devices and ≥ half of a site down, license fine | upstream switch, PoE, power or WAN at that site |
+| offline devices with no or an expired subscription | licensing, not an outage |
+| the same auth/onboarding failure at ≥ 3 sites | shared cause: NAC/RADIUS policy, client tags, SSID config |
+| DHCP timeouts at ≥ 3 sites | central DHCP server, scopes or relays |
+| a few clients cause ≥ 60% of a failure type | those devices (password, certificate, MAC randomization) |
+| auth failures or onboarding failures + DHCP timeouts at one site | role VLAN, DHCP relay or role ACL |
+| auth server down + onboarding failures | RADIUS/NAC reachability |
+| poor signal + onboarding failures | coverage / RF |
+| client drop + devices offline | site outage |
+| ≥ 2 APs rebooted / ≥ 2 IP changes at one site | PoE/power / DHCP leases or uplink ports |
+| the same issue starting within 15 min at ≥ 3 sites | common cause (NAC/RADIUS, WAN, config push) |
+
+The reply stays under 3,800 characters (WhatsApp limit). The same text is available at `GET /api/v1/status?site=`.
 
 ## Daily summary
 

@@ -15,6 +15,7 @@ Authorization: Bearer <HUB_API_TOKEN>
 | `GET /api/v1/findings/<id>` | One finding with evidence, metrics, AI analysis and its fix plans |
 | `GET /api/v1/plans?status=proposed&limit=20` | Fix plans with steps and diff (secrets redacted) and whether applying is allowed |
 | `GET /api/v1/summary` | The current daily summary text |
+| `GET /api/v1/status?site=` | The rule-based STATUS report (all sites, or sites whose name contains `site`) |
 
 `limit` is capped at 100. Responses are JSON; errors use HTTP status codes (401 bad token, 404 unknown id).
 

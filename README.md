@@ -24,7 +24,7 @@ with random secrets, starts the app and checks that it is healthy. Open **http:/
 | **AI incident analysis** (optional) | Alerts from one site are grouped into an incident and investigated by a Claude agent with read-only tools. |
 | **Proactive troubleshooting** | A health sweep runs rule-based detectors (device offline, IP change, auth server down, auth failure spikes, DHCP timeouts, onboarding failures, poor signal, client drops, config changes) and opens *findings* before users complain. No AI needed. |
 | **Fix plans** | The agent may propose a small config change; an admin approves it in the dashboard or by replying `APPROVE P-XXXXXX` in chat. Nothing is written to Central without that approval. |
-| **Chat commands** | `STATUS`, `PLANS`, `APPROVE`, `REJECT`, `REBUILD` from allow-listed WhatsApp numbers or Telegram chats. |
+| **Chat commands** | `STATUS [site]` (rule-based report: offline APs vs license, client issues across sites, recurring issues, correlated next steps), `PLANS`, `APPROVE`, `REJECT`, `REBUILD` from allow-listed WhatsApp numbers or Telegram chats. |
 | **Read-only API** | `/api/v1` for findings, plans and the daily summary (used by the aruba-central MCP server in Claude Desktop). |
 | **Logs** | Everything goes to `logs/`: `central-hub.log`, `error.log` (warnings and errors only), `wa-gateway.log`, `run.log`. |
 

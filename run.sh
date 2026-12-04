@@ -292,7 +292,7 @@ cmd_status() {
 cmd_test() {
   ensure_venv
   local t
-  for t in tests/test_phase2.py tests/test_plans.py tests/test_chat_api.py tests/test_notify.py; do
+  for t in tests/test_phase2.py tests/test_plans.py tests/test_chat_api.py tests/test_notify.py tests/test_report.py; do
     say "Running $t"
     (cd tests && ENV_FILE= "$VENV/bin/python" "$(basename "$t")") || die "$t failed"
   done

@@ -1,7 +1,7 @@
 """Phase 2b: commands over WhatsApp (QR gateway) and Telegram.
 
 Only senders listed in CHAT_APPROVERS get an answer; everything else is ignored silently.
-  HELP | STATUS | PLANS | APPROVE P-XXXXXX | REJECT P-XXXXXX | REBUILD P-XXXXXX
+  HELP | STATUS [site] | PLANS | APPROVE P-XXXXXX | REJECT P-XXXXXX | REBUILD P-XXXXXX
 APPROVE goes through the same plans.apply() as the dashboard (write switch, expiry, rollback, audit) and is
 only accepted for plans younger than CHAT_APPROVE_MAX_AGE_MINUTES.
 """
@@ -16,13 +16,14 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import central, config, db, notify, plans
+from . import central, config, db, notify, plans, report
 
 log = logging.getLogger("central-hub.chat")
 FMT = "%Y-%m-%dT%H:%M:%SZ"
 CMD_RE = re.compile(r"^\s*(APPROVE|REJECT|REBUILD)\s+(P-[0-9A-F]{6})\s*$", re.I)
 HELP = ("Central Hub commands:\n"
-        "STATUS - open findings and plans waiting\n"
+        "STATUS - what is going on: offline APs (license vs down), client issues, recurring issues, next steps\n"
+        "STATUS <site> - the same for one site\n"
         "PLANS - plans waiting for a decision\n"
         "APPROVE P-XXXXXX - apply a plan to Aruba Central\n"
         "REJECT P-XXXXXX - reject a plan\n"
@@ -60,16 +61,8 @@ async def handle(sender: str, text: str) -> str | None:
     word = text.strip().split()[0].upper() if text.strip() else ""
     log.info("chat command from %s: %s", sender, text.strip()[:60])
     if word == "STATUS":
-        rows = db.query("SELECT severity, title, site, first_seen FROM findings WHERE status = 'open' ORDER BY "
-                        "CASE severity WHEN 'Critical' THEN 0 WHEN 'Major' THEN 1 WHEN 'Minor' THEN 2 ELSE 3 END, "
-                        "first_seen LIMIT 8")
-        waiting = db.one("SELECT COUNT(*) n FROM plans WHERE status = 'proposed' AND expires_at > ?",
-                         (datetime.now(timezone.utc).strftime(FMT),))["n"]
-        lines = [f"Open findings: {len(rows)}" if rows else "No open findings."]
-        lines += [f"• {r['severity']} {r['title']} ({r['site'] or '-'}, since {notify.local_time(r['first_seen'])})"
-                  for r in rows]
-        lines.append(f"Plans waiting: {waiting}" + (" (send PLANS)" if waiting else ""))
-        return "\n".join(lines)
+        site = text.strip()[len("STATUS"):].strip() or None
+        return await asyncio.to_thread(report.build_status, None, site)
     if word == "PLANS":
         rows = db.query("SELECT * FROM plans WHERE status = 'proposed' AND expires_at > ? ORDER BY created_at DESC "
                         "LIMIT 5", (datetime.now(timezone.utc).strftime(FMT),))

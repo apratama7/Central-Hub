@@ -26,6 +26,7 @@ Code changes need a restart (`Ctrl+C`, run again). Templates are in `app/templat
 | `tests/test_phase2.py` | Detectors on a replayed real-world incident, findings lifecycle (dedup, recovery, reopen), messages |
 | `tests/test_plans.py` | Plan building, agent guardrails, apply + rollback, expiry, daily summary |
 | `tests/test_notify.py` | Consolidated outbox (window, grouping, critical), license state, offline verdict |
+| `tests/test_report.py` | STATUS report: offline/license per site, client issues, recurrence, correlation rules |
 | `tests/test_chat_api.py` | Chat commands and allowlist, `/api/v1` auth, network guard, security headers, login redirect safety |
 
 Tests use a temporary database, ignore `.env` (`ENV_FILE=`) and use a fake Central client: nothing is sent anywhere.
