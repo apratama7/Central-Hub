@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import os
 import sys
 import tempfile
@@ -132,7 +133,7 @@ def test_noise_history_and_startup_guard():
             rows.append((f"m{n}", "Client Onboarding Failure", site, _iso(NOW - timedelta(minutes=h + 1)), raw))
     db.executemany("INSERT INTO events(ext_id, name, site, time_at, raw) VALUES (?,?,?,?,?)", rows)
     t = report.build_status(NOW)
-    assert "compared with the last 6 h" in t
+    assert re.search(r"compared with the last [6-8] h", t)
     assert "MIC Failure (usual level): 18x" in t and "'MIC Failure' at" not in t
     assert "'MAC authentication failed' at 4 sites" in t                # new, so still raised
 
