@@ -117,7 +117,7 @@ findings, incidents, plans) and correlates them. Sections:
 |---|---|
 | Overview | open findings by severity, open incidents, plans waiting |
 | 📴 APs offline | offline APs, split into really down and license (unlicensed/expired); per site `down/total` |
-| 👥 Client issues | client failures of the last 60 min grouped by reason across sites: count, clients, top sites |
+| 👥 Client issues | client failures of the last 60 min grouped by reason across sites: count, clients, top sites. Each group is compared with its usual hourly level over the previous 24 h: ⬆️ = at least 2x usual, "(usual level)" = chronic background, which gets no action. Needs 3 h of history. |
 | 🔁 Issues per site | open client-side findings per site (auth, DHCP, onboarding, signal, client drop), most persistent first, with how long open and how often they came back |
 | 🧭 Next steps | patterns turned into actions, most urgent first |
 
@@ -127,15 +127,17 @@ Patterns it recognises:
 |---|---|
 | ≥ 3 devices and ≥ half of a site down, license fine | upstream switch, PoE, power or WAN at that site |
 | offline devices with no or an expired subscription | licensing, not an outage |
-| the same auth/onboarding failure at ≥ 3 sites | shared cause: NAC/RADIUS policy, client tags, SSID config |
-| DHCP timeouts at ≥ 3 sites | central DHCP server, scopes or relays |
+| the same failure at ≥ 3 sites, above its usual level | shared cause, with advice per reason: MIC failure → wrong/changed PSK; MAC auth → NAC policy / client tags; 802.1X/EAP/RADIUS → RADIUS server; no DNS traffic → DNS servers / role ACL; DHCP timeout → DHCP server, scopes, relays |
 | a few clients cause ≥ 60% of a failure type | those devices (password, certificate, MAC randomization) |
 | auth failures or onboarding failures + DHCP timeouts at one site | role VLAN, DHCP relay or role ACL |
 | auth server down + onboarding failures | RADIUS/NAC reachability |
 | poor signal + onboarding failures | coverage / RF |
 | client drop + devices offline | site outage |
 | ≥ 2 APs rebooted / ≥ 2 IP changes at one site | PoE/power / DHCP leases or uplink ports |
-| the same issue starting within 15 min at ≥ 3 sites | common cause (NAC/RADIUS, WAN, config push) |
+| the same issue starting within 15 min at ≥ 3 sites | common cause (NAC/RADIUS, WAN, config push); findings opened by the hub's first sweeps are ignored |
+
+"Onboarding failure" events whose reason is normal client behaviour (SSID age-out, roamed to another AP, client
+left, PMKID retry) are not counted as failures, neither here nor in detector D6.
 
 The reply stays under 3,800 characters (WhatsApp limit). The same text is available at `GET /api/v1/status?site=`.
 

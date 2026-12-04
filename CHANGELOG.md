@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1 (2026-12-04)
+
+- Onboarding events with reason SSID age-out or "roamed to another AP" are normal behaviour, no longer failures
+  (STATUS and detector D6, which overstated onboarding failure rates).
+- STATUS compares each client issue with its usual level of the previous 24 h; chronic background is shown as
+  "(usual level)" and gets no action. Advice depends on the reason (MIC failure, MAC auth, RADIUS, DNS, DHCP).
+- No false "started at N sites at the same time" right after the hub starts watching.
+
 ## 1.2.0 (2026-12-04)
 
 - `STATUS` chat command is now a rule-based report (no AI): offline APs per site split into down vs license, client

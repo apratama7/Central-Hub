@@ -27,6 +27,9 @@ EV_AUTH_DOWN = "115"
 EV_AP_OFFLINE = "20101"
 EV_POOR_SNR = "63"
 
+# "Onboarding failure" events whose reason is normal client behaviour, not a failed connection
+NOISE_REASONS = ("client left", "age-out", "ageout", "age out", "roamed", "roaming", "idle timeout")
+
 _AUTH_SRV = re.compile(r"[Aa]uthentication server (\S+) is (up|down)")
 
 
@@ -52,8 +55,8 @@ def ev_kind(e: dict[str, Any]) -> str:
     if "onboarding failure" in name or eid in (EV_FAIL_ASSOC, EV_FAIL_DEAUTH):
         if "pmkid" in reason:
             return "pmkid"           # normal after CoA / role change, usually followed by success
-        if "client left" in reason:
-            return "client_left"     # user walked away / switched network: noise
+        if any(w in reason for w in NOISE_REASONS):
+            return "client_left"     # user walked away, idle age-out, roamed to another AP: normal, not a failure
         return "onboard_fail"
     if eid == EV_DHCP_TIMEOUT or "dhcp timeout" in name:
         return "dhcp_timeout"

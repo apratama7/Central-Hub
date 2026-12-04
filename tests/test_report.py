@@ -93,13 +93,14 @@ def test_full_report():
         print(t)
     assert len(t) <= report.MAX_CHARS
     assert "APs offline: 6 (4 down, 2 license) · other devices offline: 1" in t
-    assert "• SITE-A: 4/5" in t and "• SITE-B: 2/3 (2 license)" in t
+    assert "• SITE-A: 4 of 5 devices" in t and "• SITE-B: 2 of 3 devices (2 license)" in t
+    assert "no history yet" in t
     assert "MAC authentication failed: 21x" in t and "4 site(s)" in t
     assert "DHCP timeout: 5x" in t                                     # the old one is outside the window
     assert "SITE-D: auth failures on corp-staff" in t and "came back 2x" in t
     assert "SITE-A: 4 of 5 devices down together" in t                 # uplink pattern, not licensing
     assert "Licensing: 2 offline device(s)" in t
-    assert "at 4 sites" in t and "shared cause" in t                   # same failure at many sites
+    assert "'MAC authentication failed' at 4 sites (21x;" in t and "NAC/MAC-auth policy" in t
     assert "authentication problems and DHCP timeouts together" in t
     assert "started within 15 min at 3 sites" in t                     # concurrence
     assert t.index("down together") < t.index("Licensing")             # most urgent first
@@ -111,6 +112,32 @@ def test_site_report_and_few_clients():
         print(t)
     assert t.startswith("📊 STATUS site-d") and "SITE-A" not in t
     assert "come from a few clients (02:aa:00:00:00:01 (10x)" in t
+
+
+def test_noise_history_and_startup_guard():
+    from app import detectors
+
+    for reason in ("SSID Age-out", "Station has roamed to another AP", "Client left"):
+        assert detectors.ev_kind({"eid": "10016", "name": "Client Onboarding Failure", "reason": reason}) == "client_left"
+    assert detectors.ev_kind({"eid": "10017", "name": "Client Onboarding Failure", "reason": "MIC Failure"}) == "onboard_fail"
+
+    # 6 h of history with MIC failures at the same rate as now -> "usual level", no action
+    n = db.one("SELECT COUNT(*) n FROM events")["n"]
+    raw = json.dumps({"eventId": "10017", "reason": "MIC Failure", "clientMacAddress": "02:ee:00:00:00:01"})
+    rows = []
+    for h in range(0, 7 * 60, 10):           # one every 10 min for 7 hours, incl. the report window
+        for site in ("SITE-H", "SITE-I", "SITE-J"):
+            n += 1
+            rows.append((f"m{n}", "Client Onboarding Failure", site, _iso(NOW - timedelta(minutes=h + 1)), raw))
+    db.executemany("INSERT INTO events(ext_id, name, site, time_at, raw) VALUES (?,?,?,?,?)", rows)
+    t = report.build_status(NOW)
+    assert "compared with the last 6 h" in t
+    assert "MIC Failure (usual level): 18x" in t and "'MIC Failure' at" not in t
+    assert "'MAC authentication failed' at 4 sites" in t                # new, so still raised
+
+    # findings that only exist because the hub just started are not a "common onset"
+    db.execute("UPDATE findings SET first_seen = ? WHERE detector = 'D6'", (_iso(NOW - timedelta(minutes=89)),))
+    assert "started within 15 min" not in report.build_status(NOW)
 
 
 def test_chat_status_command():

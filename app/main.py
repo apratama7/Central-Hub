@@ -27,7 +27,7 @@ from . import central, chat, config, db, incidents, logging_setup, normalize, no
 
 logging_setup.setup()
 log = logging.getLogger("central-hub")
-VERSION_STR = "1.2.0"
+VERSION_STR = "1.2.1"
 
 PAGE_SIZE = 50
 SEVERITIES = ["Critical", "Major", "Minor", "Warning", "Info"]

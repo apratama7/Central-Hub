@@ -70,22 +70,73 @@ def offline_devices(site_filter: str | None = None) -> dict[str, Any]:
     return {"rows": rows, "total_by_site": total_by_site}
 
 
-def client_issues(events: list[dict]) -> list[dict[str, Any]]:
-    """Client failures grouped by (kind, reason) across sites."""
+def _group_key(e: dict) -> tuple[str, str] | None:
+    kind = detectors.ev_kind(e)
+    if kind not in CLIENT_KINDS:
+        return None
+    return kind, ((e.get("reason") or "").strip() or CLIENT_KINDS[kind])[:60]
+
+
+def history_rates(now: datetime, minutes: int, site_filter: str | None = None) -> tuple[dict[tuple, float], float]:
+    """Usual events per hour for each (kind, reason), from the 24 h before the report window.
+    Returns (rates, hours of history available)."""
+    end = now - timedelta(minutes=minutes)
+    first = db.one("SELECT MIN(time_at) t FROM events")["t"]
+    first_dt = _parse(first)
+    if not first_dt or first_dt >= end:
+        return {}, 0.0
+    hours = min(24.0, (end - first_dt).total_seconds() / 3600)
+    counts: Counter = Counter()
+    for e in sweep.load_events(end, int(hours * 60)):
+        if _match(e.get("site"), site_filter):
+            k = _group_key(e)
+            if k:
+                counts[k] += 1
+    return {k: v / hours for k, v in counts.items()}, hours
+
+
+def client_issues(events: list[dict], rates: dict[tuple, float] | None = None, hist_hours: float = 0,
+                  minutes: int = 60) -> list[dict[str, Any]]:
+    """Client failures grouped by (kind, reason) across sites, compared with their usual level."""
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for e in events:
-        kind = detectors.ev_kind(e)
-        if kind in CLIENT_KINDS:
-            reason = (e.get("reason") or "").strip() or CLIENT_KINDS[kind]
-            groups[(kind, reason[:60])].append(e)
+        k = _group_key(e)
+        if k:
+            groups[k].append(e)
     out = []
     for (kind, reason), evs in groups.items():
         clients = Counter(e.get("client") or "?" for e in evs)
         top3 = sum(n for _, n in clients.most_common(3))
+        usual = (rates or {}).get((kind, reason), 0.0) * minutes / 60 if hist_hours >= 3 else None
+        if usual is None:
+            trend = "new"            # not enough history to tell
+        elif len(evs) >= max(10, 2 * usual):
+            trend = "up"
+        else:
+            trend = "usual"
         out.append({"kind": kind, "reason": reason, "count": len(evs), "clients": len(clients),
                     "sites": Counter(e.get("site") or "-" for e in evs), "top_clients": clients.most_common(3),
-                    "concentrated": len(evs) >= 10 and top3 * 100 >= 60 * len(evs)})
-    return sorted(out, key=lambda g: -g["count"])
+                    "concentrated": len(evs) >= 10 and top3 * 100 >= 60 * len(evs),
+                    "usual": usual, "trend": trend})
+    return sorted(out, key=lambda g: (g["trend"] == "usual", -g["count"]))
+
+
+def advice(kind: str, reason: str) -> str:
+    """What a failure reason usually means."""
+    r = reason.lower()
+    if "mic" in r:
+        return "MIC failure = wrong passphrase on the clients: was the PSK changed, or is an old one saved?"
+    if "dns" in r:
+        return "clients got an IP but DNS does not answer: check the DNS servers and that the role ACL allows DNS"
+    if "mac auth" in r:
+        return "check the NAC/MAC-auth policy and client tags (shared cause, not local RF)"
+    if any(w in r for w in ("802.1x", "eap", "radius", "reject", "timeout") ) and kind != "dhcp_timeout":
+        return "check the RADIUS/NAC server, its certificates and reachability"
+    if kind == "dhcp_timeout":
+        return "check the DHCP server, scope usage and the relays shared by these sites"
+    if kind == "poor_snr":
+        return "coverage/RF: AP placement, channel and power"
+    return "same failure at many sites points to a shared cause (NAC/RADIUS policy, SSID config), not local RF"
 
 
 def site_findings(now: datetime, site_filter: str | None = None) -> dict[str, list[dict]]:
@@ -109,7 +160,7 @@ def site_findings(now: datetime, site_filter: str | None = None) -> dict[str, li
 # Correlation -> suggested actions
 # ---------------------------------------------------------------------------
 
-def correlate(off: dict[str, Any], issues: list[dict], by_site: dict[str, list[dict]]) -> list[str]:
+def correlate(off: dict[str, Any], issues: list[dict], by_site: dict[str, list[dict]]) -> list[str]:  # noqa: C901
     acts: list[tuple[int, str]] = []
     rows = off["rows"]
 
@@ -129,12 +180,11 @@ def correlate(off: dict[str, Any], issues: list[dict], by_site: dict[str, list[d
             acts.append((2, f"{site}: {n} devices down. If they share a switch or closet, check that first."))
 
     for g in issues:
-        if len(g["sites"]) >= 3 and g["kind"] in ("auth_fail", "onboard_fail"):
-            acts.append((1, f"'{g['reason']}' at {len(g['sites'])} sites ({_top(g['sites'], 3)}). Same failure at many "
-                            "sites points to a shared cause: NAC/RADIUS policy, client tags or SSID config, not local RF."))
-        elif len(g["sites"]) >= 3 and g["kind"] == "dhcp_timeout":
-            acts.append((1, f"DHCP timeouts at {len(g['sites'])} sites ({_top(g['sites'], 3)}). Check the central DHCP "
-                            "server, scopes and relays shared by these sites."))
+        if len(g["sites"]) >= 3 and g["trend"] != "usual":
+            level = (f"{g['count']}x, about {g['count'] / max(g['usual'], 1):.0f}x the usual level"
+                     if g["trend"] == "up" and g["usual"] else f"{g['count']}x")
+            acts.append((1, f"'{g['reason']}' at {len(g['sites'])} sites ({level}; {_top(g['sites'], 3)}): "
+                            f"{advice(g['kind'], g['reason'])}."))
         if g["concentrated"]:
             c = ", ".join(f"{m} ({n}x)" for m, n in g["top_clients"] if n >= 2)
             acts.append((3, f"'{g['reason']}': most of the {g['count']} events come from a few clients ({c}). Likely "
@@ -165,8 +215,10 @@ def correlate(off: dict[str, Any], issues: list[dict], by_site: dict[str, list[d
             t = _parse(f["first_seen"])
             if t and f["detector"] in ("D3", "D4", "D5", "D6", "D8"):
                 started[f["detector"]].append((t, site))
+    first_ever = _parse(db.one("SELECT MIN(first_seen) t FROM findings")["t"])
     for det, items in started.items():
-        items.sort()
+        # Findings opened by the very first sweeps only mean "the hub started watching", not a common onset.
+        items = sorted(x for x in items if not first_ever or x[0] - first_ever > timedelta(minutes=20))
         for i in range(len(items)):
             win = [s for t, s in items if timedelta(0) <= t - items[i][0] <= timedelta(minutes=15)]
             if len(set(win)) >= 3:
@@ -195,7 +247,8 @@ def build_status(now: datetime | None = None, site_filter: str | None = None, mi
 
     events = [e for e in sweep.load_events(now, minutes) if _match(e.get("site"), site_filter)]
     off = offline_devices(site_filter)
-    issues = client_issues(events)
+    rates, hist_hours = history_rates(now, minutes, site_filter)
+    issues = client_issues(events, rates, hist_hours, minutes)
     by_site = site_findings(now, site_filter)
     actions = correlate(off, issues, by_site)
 
@@ -223,7 +276,7 @@ def build_status(now: datetime | None = None, site_filter: str | None = None, mi
             per[r["site"] or "-"][1] += r["lic_issue"]
         for site, (n, nl) in sorted(per.items(), key=lambda kv: -kv[1][0])[:n_lines]:
             total = off["total_by_site"].get(site, n)
-            out.append(f"• {site}: {n}/{total}" + (f" ({nl} license)" if nl else ""))
+            out.append(f"• {site}: {n} of {total} devices" + (f" ({nl} license)" if nl else ""))
         if len(per) > n_lines:
             out.append(f"  + {len(per) - n_lines} more sites")
         if site_filter:
@@ -235,9 +288,11 @@ def build_status(now: datetime | None = None, site_filter: str | None = None, mi
 
     # 2. Client issues
     if issues:
-        out += ["", f"👥 Client issues (last {minutes} min)"]
+        hist = f", compared with the last {hist_hours:.0f} h" if hist_hours >= 3 else ", no history yet"
+        out += ["", f"👥 Client issues (last {minutes} min{hist})"]
         for g in issues[:n_lines]:
-            out.append(f"• {g['reason']}: {g['count']}x, {g['clients']} clients, {len(g['sites'])} site(s): "
+            tag = {"up": " ⬆️", "usual": " (usual level)"}.get(g["trend"], "")
+            out.append(f"• {g['reason']}{tag}: {g['count']}x, {g['clients']} clients, {len(g['sites'])} site(s): "
                        f"{_top(g['sites'], 3)}")
     else:
         out += ["", f"👥 No client failures in the last {minutes} min."]
