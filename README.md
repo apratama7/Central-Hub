@@ -104,3 +104,7 @@ tests/               test suites (./run.sh test)
 
 Runtime folders created by `./run.sh` and ignored by git: `.venv/`, `.env`, `data/` (SQLite database, WhatsApp
 session), `logs/`, `run/` (pid files).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
