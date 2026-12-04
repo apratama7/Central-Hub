@@ -142,6 +142,13 @@ def test_noise_history_and_startup_guard():
     assert "started within 15 min" not in report.build_status(NOW)
 
 
+def test_advice_by_reason():
+    assert "DHCP server" in report.advice("onboard_fail", "No DHCP traffic detected")
+    assert "DNS servers" in report.advice("onboard_fail", "No DNS traffic detected")
+    assert "802.11r" in report.advice("onboard_fail", "Pairwise master key (PMK-R0) key holder (R0KH) unreachable")
+    assert "passphrase" in report.advice("onboard_fail", "MIC Failure")
+
+
 def test_chat_status_command():
     config.CHAT_APPROVERS = "080000000001"
     reply = asyncio.run(chat.handle("wa:" + config.DEFAULT_COUNTRY_CODE + "80000000001", "status site-b"))

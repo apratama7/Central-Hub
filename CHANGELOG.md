@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4 (2026-12-04)
+
+- STATUS: "No DHCP traffic detected" gets DHCP advice.
+
 ## 1.2.3 (2026-12-04)
 
 - STATUS "usual level" ignores hours with far fewer stored events than now (before polling ran fully), which still

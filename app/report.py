@@ -142,9 +142,9 @@ def advice(kind: str, reason: str) -> str:
         return "clients got an IP but DNS does not answer: check the DNS servers and that the role ACL allows DNS"
     if "mac auth" in r:
         return "check the NAC/MAC-auth policy and client tags (shared cause, not local RF)"
-    if any(w in r for w in ("802.1x", "eap", "radius", "reject", "timeout") ) and kind != "dhcp_timeout":
+    if any(w in r for w in ("802.1x", "eap", "radius", "reject", "timeout")) and kind != "dhcp_timeout" and "dhcp" not in r:
         return "check the RADIUS/NAC server, its certificates and reachability"
-    if kind == "dhcp_timeout":
+    if kind == "dhcp_timeout" or "dhcp" in r:
         return "check the DHCP server, scope usage and the relays shared by these sites"
     if kind == "poor_snr":
         return "coverage/RF: AP placement, channel and power"
